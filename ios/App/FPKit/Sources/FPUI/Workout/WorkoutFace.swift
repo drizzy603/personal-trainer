@@ -40,7 +40,7 @@ struct WorkoutLiftFace: View {
     }
 
     @ViewBuilder private var parts: some View {
-        WorkoutName(lift: lift) { press(.tap($0)) }
+        WorkoutName(lift: lift) { press(.menu($0)) }
         if let pair = lift.pair, !typing {
             Text(verbatim: pair.text).settingsText(room.low ? 15.5 : 16, line: room.low ? 20 : 21, weight: 600, em: t.rowTracking, t).foregroundStyle(t.color(.text)).lineLimit(1).minimumScaleFactor(0.7)
                 .padding(.horizontal, t.px(20)).padding(.top, room.low ? 0 : 1).frame(maxWidth: .infinity, alignment: .leading)
@@ -189,7 +189,7 @@ struct WorkoutQuestion: View {
     }
 }
 
-/// Nothing is left to do: the last question, and every exercise as it went.
+/// Nothing is left to do: the last set's record and question, and every exercise as it went.
 struct WorkoutAllDone: View {
     let model: WorkoutModel
     let desk: WorkoutDesk
@@ -206,6 +206,7 @@ struct WorkoutAllDone: View {
                 .frame(height: t.px(size * 1.15)).padding(.horizontal, t.px(20)).padding(.top, t.px(8))
                 .accessibilityLabel(Text(verbatim: "All done")).accessibilityAddTraits(.isHeader)
             Text(verbatim: "Nothing left to do.").settingsText(18, line: 24, weight: 400, em: t.rowTracking, t).foregroundStyle(t.color(.lite)).padding(.horizontal, t.px(20)).padding(.top, t.px(3))
+            if let r = model.record { WorkoutRecordPlate(record: r).padding(.top, t.px(room.low ? 6 : 12)) }
             WorkoutQuestion(model: model, desk: desk, press: press)
             Group { if unscrolled { rows } else { ScrollView { rows }.scrollBounceBehavior(.basedOnSize) } }
                 .frame(maxHeight: .infinity, alignment: .top)

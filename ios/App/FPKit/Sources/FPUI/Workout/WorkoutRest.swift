@@ -60,7 +60,7 @@ struct WorkoutRestFace: View {
 
     @ViewBuilder private func next(_ at: WorkoutModel.At, line: Bool) -> some View {
         let load = desk.text(.load), count = desk.text(.count), n = at.numbers, field = WorkoutWords.first(load: load), by = WorkoutFigure.step(field, n)
-        WorkoutNextLine(text: rest.head, lift: model.lift) { press(.tap($0)) }
+        WorkoutNextLine(text: rest.head, lift: model.lift) { press(.menu($0)) }
         HStack(spacing: t.px(8)) {
             WorkoutRound(up: false, spoken: by + " less") { step(field, -1) }.modifier(WorkoutGone(gone: go))
             Spacer(minLength: 0)

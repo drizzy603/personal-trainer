@@ -170,6 +170,13 @@ final class WorkoutScreenTests: XCTestCase {
         let g = try rig("done")
         XCTAssertEqual(read(g).prefix(4), ["Push day, 16 of 16 sets. All exercises", "All done", "Nothing left to do.", "Cable Fly. How many more could you have done?"])
         XCTAssertEqual(read(g).dropFirst(9).map { $0.prefix { $0 != "," } }, ["Bench Press", "Overhead Press", "Incline Dumbbell Press", "Superset", "Triceps Pushdown", "Finish workout"])
+        // the last set of all can be a record: there is no rest to say it in
+        let record: [String: Any] = ["title": "Record, Triceps Pushdown", "text": "65 lb × 12. Your best was 60 lb."]
+        for phone in [Phone.pro, .least] {
+            let r = try rig("done", phone, changing: ["record": record])
+            XCTAssertEqual(read(r).prefix(5), ["Push day, 16 of 16 sets. All exercises", "All done", "Nothing left to do.", "Record, Triceps Pushdown, 65 lb × 12. Your best was 60 lb.", "Cable Fly. How many more could you have done?"])
+            XCTAssertNotNil(r.element("Finish workout"))
+        }
     }
 
     /// The watch logs it: the line over the button says so, and is not there otherwise.
@@ -283,6 +290,8 @@ final class WorkoutScreenTests: XCTestCase {
     /// The dots open the iPhone's own menu with the page's rows; one that is open is not made anew by the next model.
     func testTheMenus() throws {
         let g = try rig("answered")
+        var chosen = 0
+        g.store.hooks.chosen = { chosen += 1 }
         var m = try menu(g, "Workout options")
         XCTAssertEqual(m.rows.map(\.title), ["Add an exercise", "Finish now", "Discard workout"])
         XCTAssertEqual(m.rows.map { $0.attributes.contains(.destructive) }, [false, false, true])
@@ -290,11 +299,16 @@ final class WorkoutScreenTests: XCTestCase {
         g.page.pass(1)
         m.rows[0].performWithSender(nil, target: nil)
         XCTAssertEqual(g.asked(), ["open add"])
+        XCTAssertEqual(chosen, 1, "what lay under the menu is to rest")
         m = try menu(g, "Bench Press, more")
         XCTAssertEqual(m.rows.map(\.title), ["Cues and your note", "Sets, reps and weight", "Swap for another exercise", "Skip this exercise"])
         g.page.pass(1)
         m.rows[3].performWithSender(nil, target: nil)
         XCTAssertEqual(g.asked(), ["act skip:Bench Press"])
+        XCTAssertEqual(chosen, 2)
+        g.page.pass(1)
+        g.tap("30 seconds more")
+        XCTAssertEqual(chosen, 2, "a button is no menu")
         let was = m.button.menu
         XCTAssertTrue(g.store.apply(try Self.model("answered", rev: 2)))
         g.settle()
@@ -302,6 +316,13 @@ final class WorkoutScreenTests: XCTestCase {
         XCTAssertTrue(g.store.apply(try Self.model("next-lift", rev: 3)))
         g.settle()
         XCTAssertEqual(try menu(g, "Overhead Press, more").rows.first?.title, "Cues and your note", "the menu of what comes next")
+        // and beside the name, while no rest runs
+        let f = try rig("easy")
+        f.store.hooks.chosen = { chosen += 1 }
+        f.page.pass(1)
+        try menu(f, "Bench Press, more").rows[0].performWithSender(nil, target: nil)
+        XCTAssertEqual(f.asked(), ["open cues:Bench Press"])
+        XCTAssertEqual(chosen, 3)
     }
 
     /// To the side lies the exercise before or after this one, as the strokes at the top show them.
@@ -434,9 +455,14 @@ final class WorkoutScreenTests: XCTestCase {
         g.store.press(.button)
         try Self.no(g)
         XCTAssertNil(g.editing)
-        // on its way to the full size they come as ever
+        // on its way to the full size they come as ever; the root draws it once before it is there
         let h = try rig()
         h.store.placed(.small)
+        h.store.hooks.size = { [unowned h] to, _ in
+            h.host.view.setNeedsLayout()
+            h.host.view.layoutIfNeeded()
+            h.store.placed(to)
+        }
         h.page.pass(1)
         h.store.press(.button)
         try Self.no(h)
@@ -619,21 +645,56 @@ final class WorkoutScreenTests: XCTestCase {
             var rest = try XCTUnwrap(WorkoutFixtures.object("answered")["rest"] as? [String: Any])
             (rest["total"], rest["ends"]) = (total, (Date().timeIntervalSince1970 + 12.9) * 1000)
             let g = try rig("answered", changing: ["rest": rest, "lifts": lifts])
-            let row = try XCTUnwrap(g.views(UIScrollView.self).first { $0.contentSize.width > $0.bounds.width + 1 })
-            row.setContentOffset(CGPoint(x: x, y: 0), animated: false)
-            g.settle()
-            let place = row.convert(row.bounds, to: nil), p = Pixels(shot: g.shot())
-            var out: [Bool] = []
-            for y in stride(from: place.minY, to: place.maxY, by: 0.5) {
-                for dx in stride(from: 0, to: 400, by: 0.5) as StrideTo<CGFloat> { out.append(zip(p.at(dx, y), ground).reduce(0) { $0 + abs($1.0 - $1.1) } > 260) }
-            }
-            return out
+            try slide(g, to: x)
+            return try self.ink(g, ground)
         }
         let dry = try ink(599, Self.paper, at: 110), wet = try ink(12.9, Self.blue, at: 110), other = try ink(599, Self.paper, at: 30)
-        func apart(_ a: [Bool], _ b: [Bool]) -> Int { zip(a, b).count { $0 != $1 } }
         XCTAssertGreaterThan(dry.count { $0 }, 1000, "there is ink")
-        XCTAssertGreaterThan(apart(dry, other), 1000)
-        XCTAssertLessThan(apart(dry, wet), apart(dry, other) / 3)
+        XCTAssertGreaterThan(Self.apart(dry, other), 1000)
+        XCTAssertLessThan(Self.apart(dry, wet), Self.apart(dry, other) / 3)
+    }
+
+    /// The row that comes with a rest stands at its own place, wherever the one of the set's screen was moved to: in the water too.
+    func testARowThatComesAnew() throws {
+        func eight(_ name: String, _ now: Int) throws -> [[String: Any]] {
+            var lifts = try XCTUnwrap(WorkoutFixtures.object(name)["lifts"] as? [[String: Any]])
+            lifts[0]["sets"] = (1...8).map { n in
+                ["n": n, "state": n < now ? "done" : n == now ? "now" : "todo", "text": "\(100 + 15 * n) lb × \(n)", "lines": ["\(100 + 15 * n) lb", "\(n) reps"], "spoken": "Set \(n)"] as [String: Any]
+            }
+            return lifts
+        }
+        var rest = try XCTUnwrap(WorkoutFixtures.object("answered")["rest"] as? [String: Any])
+        (rest["total"], rest["ends"]) = (12.9, (Date().timeIntervalSince1970 + 12.9) * 1000)
+        let change: [String: Any?] = ["rest": rest, "lifts": try eight("answered", 3)]
+        let own = try ink(rig("answered", changing: change), Self.blue), moved = try rig("answered", changing: change), g = try rig(changing: ["lifts": eight("first", 1)])
+        try slide(moved, to: 110)
+        try slide(g, to: 110)
+        XCTAssertTrue(g.store.apply(try Self.model("answered", rev: 2, changing: change)))
+        g.settle()
+        let anew = try Self.apart(own, ink(g, Self.blue)), apart = try Self.apart(own, ink(moved, Self.blue))
+        XCTAssertGreaterThan(own.count { $0 }, 1000, "there is ink")
+        XCTAssertGreaterThan(apart, 1000)
+        XCTAssertLessThan(anew, apart / 3)
+    }
+
+    private static func apart(_ a: [Bool], _ b: [Bool]) -> Int { zip(a, b).count { $0 != $1 } }
+
+    /// The row of sets there is no room for.
+    private func row(_ g: Glass) throws -> UIScrollView { try XCTUnwrap(g.views(UIScrollView.self).first { $0.contentSize.width > $0.bounds.width + 1 }) }
+
+    private func slide(_ g: Glass, to x: CGFloat) throws {
+        try row(g).setContentOffset(CGPoint(x: x, y: 0), animated: false)
+        g.settle()
+    }
+
+    /// Where something is drawn on that row's `ground`.
+    private func ink(_ g: Glass, _ ground: [Int]) throws -> [Bool] {
+        let row = try row(g), place = row.convert(row.bounds, to: nil), p = Pixels(shot: g.shot())
+        var out: [Bool] = []
+        for y in stride(from: place.minY, to: place.maxY, by: 0.5) {
+            for dx in stride(from: 0, to: 400, by: 0.5) as StrideTo<CGFloat> { out.append(zip(p.at(dx, y), ground).reduce(0) { $0 + abs($1.0 - $1.1) } > 260) }
+        }
+        return out
     }
 
     /// Behind the small bar nobody sees the water fall, and it is not drawn anew 15 times a second.

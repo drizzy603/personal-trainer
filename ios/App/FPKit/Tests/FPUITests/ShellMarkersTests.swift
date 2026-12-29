@@ -44,7 +44,10 @@ final class ShellMarkersTests: XCTestCase {
         m.leave()
         m.leave()
         XCTAssertEqual(byte(), SectionMarker.outside)
-        m.aside { m.enter() }
+        m.aside {
+            m.enter()
+            XCTAssertEqual(byte(), SectionMarker.outside)
+        }
         XCTAssertEqual(byte(), SectionMarker.inside, "one that began in there is open")
         m.leave()
         m.aside {}

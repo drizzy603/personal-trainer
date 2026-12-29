@@ -64,6 +64,7 @@ final class WorkoutBarTests: XCTestCase {
             let said = el.value ?? ""
             XCTAssertTrue(value.isEmpty ? said.isEmpty : said.hasPrefix(value) && said.hasSuffix(" seconds left"), "\(name): \(said)")
             XCTAssertTrue(el.traits.contains(.button))
+            XCTAssertEqual(el.traits.contains(.updatesFrequently), m.rest != nil, "\(name): the seconds go on")
             _ = el.object.accessibilityActivate()
             XCTAssertEqual(told.taps, ["open"])
             let act = try XCTUnwrap(el.object.accessibilityCustomActions?.first { $0.name == m.button.title }, "\(el.object.accessibilityCustomActions?.map(\.name) ?? [])")

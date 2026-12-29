@@ -25,6 +25,8 @@ final class WorkoutStore: ObservableObject {
         var size: (WorkoutModel.Size, Bool) -> Void = { _, _ in }
         /// A press that is not the page's to answer: another tab, the Coach's chat, a page of the Log.
         var go: (ProgressTap) -> Void = { _ in }
+        /// A row of a menu was chosen: what lay under it takes no touch for a moment.
+        var chosen: () -> Void = {}
         var feel: (WorkoutDesk.Feel) -> Void = { _ in }
         /// For VoiceOver.
         var say: (String) -> Void = { _ in }
@@ -155,6 +157,7 @@ final class WorkoutStore: ObservableObject {
 
     func press(_ p: WorkoutDesk.Press) {
         guard size != nil else { return }
+        if case .menu = p { hooks.chosen() }
         let was = desk
         let orders = desk.press(p, now: clock(), nonce: nonce()), counted = !orders.isEmpty || desk.kept != was.kept || desk.fix != was.fix || desk.sheet != was.sheet
         if counted { presses += 1 }
@@ -206,11 +209,10 @@ final class WorkoutStore: ObservableObject {
     }
 
     /// What the presses on one of them do.
-    func sheetActions(_ sheet: WorkoutDesk.Sheet, _ tall: @escaping (CGFloat) -> Void) -> WorkoutSheetActions {
-        let which: WorkoutDesk.Which = sheet == .fix ? .fix : .next
-        return WorkoutSheetActions(step: { [weak self] in self?.step($0, $1, which) }, begin: { [weak self] in self?.begin($0, which) }, type: { [weak self] in self?.type($0, into: $1, which) },
-                                   leave: { [weak self] in self?.leave($0, which) }, choose: { [weak self] in self?.press(.chosen($0)) }, pick: { [weak self] in self?.press(.pick($0)) },
-                                   save: { [weak self] in self?.press(.save) }, close: { [weak self] in self?.press(.close) }, remove: { [weak self] in self?.press(.remove) }, tall: tall)
+    func sheetActions(_ which: WorkoutDesk.Which, _ tall: @escaping (CGFloat) -> Void) -> WorkoutSheetActions {
+        WorkoutSheetActions(step: { [weak self] in self?.step($0, $1, which) }, begin: { [weak self] in self?.begin($0, which) }, type: { [weak self] in self?.type($0, into: $1, which) },
+                            leave: { [weak self] in self?.leave($0, which) }, choose: { [weak self] in self?.press(.chosen($0)) }, pick: { [weak self] in self?.press(.pick($0)) },
+                            save: { [weak self] in self?.press(.save) }, close: { [weak self] in self?.press(.close) }, remove: { [weak self] in self?.press(.remove) }, tall: tall)
     }
 
     // MARK: Moments
@@ -397,7 +399,7 @@ final class WorkoutStore: ObservableObject {
     private static func word(_ p: WorkoutDesk.Press) -> String {
         switch p {
         case .button: return "button"
-        case .tap(let t):
+        case .tap(let t), .menu(let t):
             if case .act(let id, _) = t { return "tap " + id.prefix { $0 != ":" } }
             return "tap"
         case .look: return "look"

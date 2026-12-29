@@ -460,13 +460,37 @@ final class WorkoutDeskTests: XCTestCase {
         XCTAssertEqual(d.step(.load, 1, now: at(50)), [])
         XCTAssertEqual(d.due(.numbers(1), now: at(50)), [])
         XCTAssertEqual(d.text(.load), "200", "what stands on the glass stays")
-        _ = d.take(try model("first"), now: at(55))
+        _ = d.take(try model("first", ["boot": "another"]), now: at(55))
         XCTAssertFalse(d.rests(at(56)))
         XCTAssertEqual(d.press(.button, now: at(56), nonce: "b").count, 3)
         // a press that was out when the page went is not waited for
         d.away()
         XCTAssertEqual(d.due(.late(1), now: at(58)), [], "the page that comes says what became of it")
         XCTAssertEqual(d.answered(.button(1), .failed, now: at(58)), [])
+    }
+
+    /// What somebody put there for the set that is next, just before the page went or while it was away, stands when it is
+    /// back, and it is told; the set goes with it, and another set does not.
+    func testNumbersThePageNeverHeardOf() throws {
+        var d = try desk("first")
+        let before = d.step(.load, 1, now: at(0))
+        d.away()
+        d.begin(.count)
+        d.type("12", into: .count)
+        for o in before + d.leave(.count) { if case .later(_, let token) = o { XCTAssertEqual(d.due(token, now: at(1)), [], "there is no page to tell") } }
+        var again = d
+        let orders = d.take(try model("first", ["boot": "another"]), now: at(5))
+        XCTAssertEqual([d.text(.load), d.text(.count)], ["200", "12"])
+        let tokens = orders.compactMap { if case .later(0.4, let t) = $0 { return t } else { return nil } }
+        XCTAssertEqual(tokens.flatMap { asks(d.due($0, now: at(5.4))) }, [set("numbers", "Bench Press", 0, load: "200", count: "12")])
+        XCTAssertEqual(asks(d.press(.button, now: at(6), nonce: "n")), [set("log", "Bench Press", 0, load: "200", count: "12", "n")])
+        // the set had gone in before the page went: these were its numbers
+        XCTAssertEqual(again.take(try model("record", ["boot": "another"]), now: at(5)).filter { if case .later = $0 { return true } else { return false } }, [])
+        XCTAssertEqual([again.text(.load), again.text(.count)], ["195", "4"])
+        // nothing was put there: nothing is told
+        var untouched = try desk("first")
+        untouched.away()
+        for o in untouched.take(try model("first", ["boot": "another"]), now: at(5)) { if case .later(_, let t) = o { XCTAssertEqual(untouched.due(t, now: at(6)), []) } }
     }
 
     // MARK: Everything else
@@ -572,6 +596,21 @@ final class WorkoutDeskTests: XCTestCase {
         XCTAssertEqual(e.press(.button, now: at(1), nonce: "a"), [])
         XCTAssertNil(e.lift)
         XCTAssertEqual(asks(e.press(.button, now: at(2), nonce: "b")), [.workoutAct(id: "finish", value: nil)])
+    }
+
+    /// The exercise that is looked at in a rest becomes the next one, and the rest goes on: "Back to your rest" is "Skip rest"
+    /// under the same finger.
+    func testTheButtonThatLedBackToARest() throws {
+        var d = try desk("record")
+        _ = d.press(.look("Cable Fly"), now: at(0), nonce: "")
+        _ = d.press(.tap(.act("take:Cable Fly", value: nil)), now: at(5), nonce: "")
+        var next = try XCTUnwrap(JSONText.parse(utf8: FixtureFiles.data("workout/record.json"))["at"]?.object)
+        next["lift"] = "Cable Fly"
+        _ = d.take(try model("record", ["at": .object(next)]), now: at(5.2))
+        XCTAssertFalse(d.leadsBack)
+        XCTAssertFalse(d.rests(at(5.7)))
+        XCTAssertEqual(d.press(.button, now: at(6), nonce: "a"), [], "the rest would be over")
+        XCTAssertEqual(asks(d.press(.button, now: at(6.15), nonce: "b")).count, 1)
     }
 
     /// A row of the list, or a sweep to the side: an exercise with sets to do becomes the next one, by the page; one that is
@@ -738,6 +777,19 @@ final class WorkoutDeskTests: XCTestCase {
         XCTAssertNil(d.fix)
         XCTAssertTrue(d.rests(at(2.9)))
         XCTAssertFalse(d.rests(at(3)))
+    }
+
+    /// Save with the keys still up: what stands in the field goes, typed to its end.
+    func testSaveWhileANumberIsTyped() throws {
+        for (typed, sent) in [("8.", "8"), ("07", "7"), ("82,5", "82.5")] {
+            var d = try desk("next-lift")
+            _ = d.press(.open(lift: "Bench Press", set: 1), now: at(0), nonce: "")
+            d.begin(.load, .fix)
+            d.type(typed, into: .load, .fix)
+            guard case .workoutSet(_, _, _, _, let load, _, _, _)? = asks(d.press(.save, now: at(2), nonce: "")).first else { return XCTFail("nothing was asked") }
+            XCTAssertEqual(load, sent)
+            XCTAssertEqual(d.text(.load, .fix), sent)
+        }
     }
 
     func testASheetLeftAsItWas() throws {

@@ -432,6 +432,25 @@ final class LogFormViewTests: XCTestCase {
         XCTAssertNil(r.editing)
     }
 
+    /// What is wrong is said at the field that has the keys already: nothing is asked for, and when it comes anew it takes none.
+    func testTheKeysAreNotAskedForWhereTheyAre() throws {
+        let r = try rig("typed/form-run"), run = r.stage.form, other = try Self.form("typed/form-activity"), field = try XCTUnwrap(r.fields.first)
+        r.type("0", into: field)
+        r.stage.wrong("Type a distance above 0.", at: "km")
+        r.settle(8)
+        XCTAssertEqual(r.editing, field)
+        r.leave()
+        r.stage.state.fault = nil
+        r.stage.kept.open(other)
+        r.stage.form = other
+        r.settle()
+        XCTAssertFalse(r.fields.contains(field), "\(r.fields)")
+        r.stage.form = run
+        r.settle(8)
+        XCTAssertTrue(r.fields.contains(field), "\(r.fields)")
+        XCTAssertNil(r.editing)
+    }
+
     func testDescribeIt() throws {
         let r = try rig("typed/form-crossfit")
         r.press("Fill it in")

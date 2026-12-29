@@ -247,7 +247,7 @@ struct WorkoutSheetHolder: View {
         let now = Drawn(store.desk)
         Group {
             switch now ?? last {
-            case .list(let m)?: WorkoutListView(model: m, actions: store.sheetActions(.list, tall))
+            case .list(let m)?: WorkoutListView(model: m, actions: store.sheetActions(.next, tall))
             case .numbers(let m, let shown)?: WorkoutNumbersView(model: m, shown: shown, actions: store.sheetActions(shown.fix == nil ? .next : .fix, tall))
             case nil: EmptyView()
             }

@@ -107,9 +107,12 @@ struct WorkoutLive: View {
         .ignoresSafeArea(editing == nil ? .keyboard : [], edges: .bottom)
         .background(whole.color(.bg).ignoresSafeArea())
         .onChange(of: Big(model, leadsBack: desk.leadsBack).what, initial: true) { _, _ in changed() }
-        // the page said what is wrong: its field has the keys (the desk has it said)
-        .onChange(of: WorkoutDesk.Field.allCases.first { desk.refusal($0) != nil }) { _, f in if let f { ask(f.rawValue) } }
+        .onChange(of: wrong) { _, f in if let f { ask(f) } }
     }
+
+    /// The field the page found wrong gets the keys (the desk has its words said), once this is all of the screen: behind the
+    /// small bar all of it is only hidden, and on the way back up it is drawn once before it is there.
+    private var wrong: String? { store.size == .full ? WorkoutDesk.Field.allCases.first { desk.refusal($0) != nil }?.rawValue : nil }
 
     /// The place of the exercise that is on the glass.
     private var shown: Int? { resting != nil ? nil : desk.lift.flatMap { l in model.lifts.firstIndex { $0.key == l.key } } }
@@ -127,7 +130,7 @@ struct WorkoutLive: View {
         // one that was left and waits is only there to be seen: the button goes on with it, and the row at the top puts it away
         let waits = model.state == .waiting
         return VStack(spacing: 0) {
-            WorkoutTop(model: model, smaller: store.smaller) { press(.tap($0)) }
+            WorkoutTop(model: model, smaller: store.smaller) { press(.menu($0)) }
             if !typing {
                 WorkoutWay(model: model, on: r.map { $0.model.rested?.key } ?? desk.lift?.key, line: r == nil && !desk.leadsBack ? model.then : nil) { press(.list) }
                     .modifier(WorkoutStill(on: waits))
@@ -201,8 +204,7 @@ struct WorkoutLive: View {
         }, type: { text, id in WorkoutDesk.Field(rawValue: id).map { store.type(text, into: $0) } })
     }
 
-    /// Behind the small bar all of this is only hidden, and no field there takes the keys.
-    private func ask(_ id: String) { if id != editing, store.size == .full { asked.ask(id) } }
+    private func ask(_ id: String) { if id != editing { asked.ask(id) } }
 }
 
 /// Now, and once more at that moment.

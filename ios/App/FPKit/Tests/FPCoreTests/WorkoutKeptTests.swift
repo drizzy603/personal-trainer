@@ -204,12 +204,16 @@ final class WorkoutKeptTests: XCTestCase {
         let m = try model()
         var k = settled(m)
         k.fields.step(.load, 1, m.at?.numbers); k.look("Curl", in: m)
-        for (other, looked) in [(try model(id: 8), nil), (try model(boot: "b"), "Curl"), (try model(boot: "b", set: 1), nil)] as [(WorkoutModel, String?)] {
+        for other in [try model(id: 8), try model(boot: "b", set: 1)] {
             var j = k
-            _ = j.settle(other)
+            XCTAssertFalse(j.settle(other).tell)
             XCTAssertNil(j.fields.sent(.load))
-            XCTAssertEqual(j.looked, looked, "a page that starts again finds the glass as it stands")
+            XCTAssertNil(j.looked)
         }
+        // a page that starts again finds the glass as it stands: it may never have heard of the number
+        XCTAssertTrue(k.settle(try model(boot: "b")).tell)
+        XCTAssertNotNil(k.fields.sent(.load))
+        XCTAssertEqual(k.looked, "Curl")
     }
 
     func testTheExerciseLookedAt() throws {

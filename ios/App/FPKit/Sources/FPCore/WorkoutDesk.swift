@@ -19,6 +19,8 @@ public struct WorkoutDesk: Sendable {
         case button
         /// A row, a hint, a step of the rest, an offer, a button of the summary.
         case tap(ProgressTap)
+        /// A row of a "…" menu: a press as any, and what lay under the menu is back under the finger.
+        case menu(ProgressTap)
         /// Looks at an exercise; nil: back to the one that is next.
         case look(String?)
         /// An exercise of the list, or the one beside this one: with sets to do it is next from now on, by the page; done or
@@ -194,13 +196,14 @@ public struct WorkoutDesk: Sendable {
             buttonRest.ask(Self.longRest, now)
             rest(Self.rest, now)
         }
-        let wish = kept.settle(m)
+        let back = leadsBack, wish = kept.settle(m)
         if sheet != nil, !stands(m, model) { lower(now) }
         model = m
         up = true
         var orders: [Order] = []
         if let was {
-            if Meaning(was) != Meaning(m) { buttonRest.ask(Self.longRest, now); out?.seen = true }
+            if Meaning(was) != Meaning(m) { out?.seen = true }
+            if Meaning(was) != Meaning(m) || leadsBack != back { buttonRest.ask(Self.longRest, now) }
             if was.state != m.state || (was.rest == nil) != (m.rest == nil) { rest(Self.rest, now) }
             if let o = owed, now < o.until { rest(o.rest, now) }
             if m.rest == nil, let r = was.rest { orders += over(r, now) }   // the page's own clock can come to its end first
@@ -211,6 +214,7 @@ public struct WorkoutDesk: Sendable {
         if let l = logging, l.place != Meaning(m) { logging = nil }
         if let size = wish.size { orders.append(.size(size)) }
         if let words = wish.say { orders.append(.say(words)) }
+        if wish.tell { orders += tell() }
         return orders
     }
 
@@ -250,7 +254,7 @@ public struct WorkoutDesk: Sendable {
         guard let m = model, p == .close ? !glassRest.on(now) : !rests(now) else { return [] }
         switch p {
         case .button: return button(m, now, nonce)
-        case .tap(let tap): return follow(tap, .other, now)
+        case .tap(let tap), .menu(let tap): return follow(tap, .other, now)
         case .look(let key):
             look(key, m, now)
             return []

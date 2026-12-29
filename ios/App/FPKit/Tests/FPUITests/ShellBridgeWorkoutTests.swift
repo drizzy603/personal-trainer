@@ -293,6 +293,21 @@ final class ShellBridgeWorkoutTests: TabBridgeCase {
         try await expect("said") { s.bridge.binding?.screens.overlay.toast?.text == WorkoutStore.notThrough }
     }
 
+    /// The second of two quick taps on a row of a "…" menu lands on what lay under it: another menu came up so, over the
+    /// question whether to discard the workout.
+    func test27WhatLayUnderAMenuRests() async throws {
+        let s = try await full()
+        let h = try host(s), row = try XCTUnwrap(h.store.model?.menu.first).tap
+        s.root.rest = 0.6
+        func rests() -> Bool { s.root.view.hitTest(CGPoint(x: 195, y: 300), with: nil) is RestView }
+        h.store.press(.tap(row))
+        XCTAssertFalse(rests(), "a button of the screen's own")
+        try await free(s)
+        h.store.press(.menu(row))
+        XCTAssertTrue(rests())
+        try await expect("then the screen's") { !rests() }
+    }
+
     // MARK: A sheet of the page's
 
     func test11AVisitAndBack() async throws {
@@ -771,6 +786,17 @@ final class ShellBridgeWorkoutTests: TabBridgeCase {
             XCTAssertNil(marker())
             try await expect("the bar's section is over") { !inside("section.tabs") }
         }
+        // with the app not in use a death in there is nobody's crash
+        try await free(s)
+        h.store.larger()
+        s.inUse = false
+        NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil)
+        drawn = []
+        try push(s, "skipped", rev: 5, changing: small(3))
+        XCTAssertEqual(s.root.workout, .small)
+        XCTAssertEqual(drawn.first, "unmarked")
+        XCTAssertFalse(drawn.contains { $0.hasPrefix("marked") }, "\(drawn)")
+        s.inUse = true
     }
 
     // MARK: The app leaves and comes back

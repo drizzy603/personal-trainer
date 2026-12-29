@@ -67,6 +67,10 @@ final class WorkoutHost: NativeTabHost {
             }
             root.beginRest(whole: true)
         }
+        store.hooks.chosen = { [weak self] in
+            guard #available(iOS 26.0, *), let root = self?.root as? RootTabController else { return }
+            root.beginRest(whole: true)
+        }
         store.hooks.share = { [weak self] png, name in self?.full?.share(png, as: name) }
         store.hooks.feel = { [weak self] f in self?.feel(f) }
         store.hooks.say = { [weak self] words in self?.say(words) }

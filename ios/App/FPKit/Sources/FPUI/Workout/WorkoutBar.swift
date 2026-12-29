@@ -22,10 +22,7 @@ final class WorkoutBarView: UIView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     /// What the store has now, drawn before this returns; in no window nothing is.
-    func draw() {
-        content.setNeedsLayout()
-        layoutIfNeeded()
-    }
+    func draw() { layoutIfNeeded() }
 }
 
 struct WorkoutBar: View {
