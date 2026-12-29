@@ -99,15 +99,6 @@ final class ProgrammeStoreTests: XCTestCase {
         XCTAssertEqual(s.head, .init(title: "Week 8 of 12", under: TabUnder(quiet: "A lighter week", word: "Back to this week")))
         s.press(.day("Pull"))
         XCTAssertEqual(titles, 2)
-        // one that has not begun says when it does, and its first week is no "this week" to go back to
-        let new = try XCTUnwrap(ProgrammeStore(key: "pg:plan", logs: 7)), page = Page()
-        new.hooks = .init(ask: { page.asked.append(($0, $1)) }, toast: { page.toasts.append($0.text) }, leave: {}, titled: {})
-        new.shown()
-        page.answer(Self.done("plan", "plan") { $0["here"] = .string("Starts Monday"); $0["now"] = 1; $0["today"] = nil }, last: "programme.read")
-        XCTAssertEqual(new.head, .init(title: "Week 1 of 12", under: TabUnder(quiet: "Starts Monday, base block", short: "Starts Monday")))
-        new.clock = { 200 }
-        new.press(.week(5))
-        XCTAssertEqual(new.head?.under, TabUnder(quiet: "Base block", word: "Back to week 1"))
         s.press(.day("Push"))
         s.press(.week(3))
         XCTAssertEqual(titles, 3)
@@ -138,6 +129,17 @@ final class ProgrammeStoreTests: XCTestCase {
         XCTAssertEqual(page.toasts.last, "That isn\u{2019}t there any more.")
         page.answer(Self.refused("off").0, last: "programme.read")
         XCTAssertEqual(leaves, 1)
+    }
+
+    /// One that has not begun says when it does, and its first week is no "this week" to go back to.
+    func testAProgrammeThatHasNotBegun() throws {
+        let s = try XCTUnwrap(ProgrammeStore(key: "pg:plan", logs: 7))
+        s.hooks = .init(ask: { [page] in page.asked.append(($0, $1)) }, toast: { _ in }, leave: {}, titled: {})
+        s.shown()
+        page.answer(Self.done("plan", "plan") { $0["here"] = .string("Starts Monday"); $0["now"] = 1; $0["today"] = nil }, last: "programme.read")
+        XCTAssertEqual(s.head, .init(title: "Week 1 of 12", under: TabUnder(quiet: "Starts Monday, base block", short: "Starts Monday")))
+        s.press(.week(5))
+        XCTAssertEqual(s.head?.under, TabUnder(quiet: "Base block", word: "Back to week 1"))
     }
 
     // MARK: The shelf
@@ -406,6 +408,10 @@ final class ProgrammeStoreTests: XCTestCase {
         XCTAssertEqual(press("week", ["n": 4]), "no page of the programme is on the glass")
         XCTAssertTrue(ProgrammeProbe.report(s) is NSNull)
 
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
         s.stand(over: host)
         try XCTUnwrap(s.sheets).sheets = stand
         s.sheetRest = 0

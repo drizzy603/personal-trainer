@@ -28,7 +28,8 @@ struct ProgrammeRows: View {
         // from one week to another the numbers of the same exercises roll
         .animation(still ? nil : .easeOut(duration: LogScreen.turn), value: week)
         .contentShape(Rectangle())
-        .modifier(ProgrammeHeld(hold: hold, names: movable ? names : []) { from, to in press(.place(from: from, to: to)) })
+        .onChange(of: movable ? names : [], initial: true) { hold.names = $1 }
+        .modifier(ProgrammeHeld(hold: hold) { from, to in press(.place(from: from, to: to)) })
         .sensoryFeedback(.selection, trigger: hold.drag?.to) { a, b in a != nil && b != nil }
         // whatever else comes to stand here is not what the finger has
         .onChange(of: [String(week)] + day.rows.map(\.exercise.id)) { hold.lost() }
@@ -82,12 +83,14 @@ final class ProgrammeHold: ObservableObject {
     @Published private(set) var drag: ProgrammeDrag?
     /// It was let go and is on its way to its place.
     @Published private(set) var landing = false
+    /// The places, from the top; none: they stay where they are.
+    var names: [String] = []
     /// How high each place is, by its name: after a move it stands elsewhere, as high as it was.
     var heights: [String: Double] = [:]
     private var count = 0
 
-    /// The finger has rested this far down the places, named from the top; false: there is nothing to take.
-    func took(_ y: Double, _ names: [String]) -> Bool {
+    /// The finger has rested this far down the places; false: there is nothing to take.
+    func took(_ y: Double) -> Bool {
         guard drag == nil, let d = ProgrammeDrag(at: y, heights: names.map { heights[$0] ?? 0 }) else { return false }
         count += 1
         landing = false
@@ -128,12 +131,10 @@ final class ProgrammeHold: ObservableObject {
 /// A finger that rests on the rows takes the one under it.
 private struct ProgrammeHeld: ViewModifier {
     let hold: ProgrammeHold
-    /// The places, from the top; none: they stay where they are.
-    let names: [String]
     let done: (Int, Int) -> Void
 
     func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) { content.gesture(ProgrammeLongPress(hold: hold, names: names, done: done)) } else { content }
+        if #available(iOS 18.0, *) { content.gesture(ProgrammeLongPress(hold: hold, done: done)) } else { content }
     }
 }
 
@@ -141,10 +142,9 @@ private struct ProgrammeHeld: ViewModifier {
 @available(iOS 18.0, *)
 private struct ProgrammeLongPress: UIGestureRecognizerRepresentable {
     let hold: ProgrammeHold
-    let names: [String]
     let done: (Int, Int) -> Void
 
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> ProgrammeCarrier { ProgrammeCarrier(hold, names) }
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> ProgrammeCarrier { ProgrammeCarrier(hold) }
 
     func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
         let g = UILongPressGestureRecognizer()
@@ -152,8 +152,6 @@ private struct ProgrammeLongPress: UIGestureRecognizerRepresentable {
         g.delegate = context.coordinator
         return g
     }
-
-    func updateUIGestureRecognizer(_ g: UILongPressGestureRecognizer, context: Context) { context.coordinator.names = names }
 
     func handleUIGestureRecognizerAction(_ g: UILongPressGestureRecognizer, context: Context) {
         context.coordinator.changed(g.state, finger: g.location(in: nil), y: context.converter.localLocation.y, window: g.view?.window, done)
@@ -165,24 +163,20 @@ private struct ProgrammeLongPress: UIGestureRecognizerRepresentable {
 @MainActor
 final class ProgrammeCarrier: NSObject, UIGestureRecognizerDelegate {
     static let wait = 0.38
-    var names: [String]
     private let hold: ProgrammeHold
     private weak var list: UIScrollView?
     private var finger: CGFloat = 0, start: CGFloat = 0
     private var link: CADisplayLink?
 
-    init(_ hold: ProgrammeHold, _ names: [String]) {
-        self.hold = hold
-        self.names = names
-    }
+    init(_ hold: ProgrammeHold) { self.hold = hold }
 
-    func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { names.count > 1 }
+    func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { hold.names.count > 1 }
 
     /// finger: in the window; y: down the rows.
     func changed(_ state: UIGestureRecognizer.State, finger p: CGPoint, y: CGFloat, window: UIView?, _ done: @escaping (Int, Int) -> Void) {
         switch state {
         case .began:
-            guard hold.took(Double(y), names) else { return }
+            guard hold.took(Double(y)) else { return }
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             list = Self.list(under: p, window)
             (finger, start) = (p.y, p.y + gone)

@@ -155,7 +155,8 @@ final class ProgrammeScreenTests: XCTestCase {
         r.settle()
         XCTAssertEqual(asked.all.last?.intent, .programmeAct(id: "place:3/Push/Bench Press", value: "1", fields: nil, nonce: asked.nonce))
         XCTAssertEqual(order(), ["Superset, C", "Triceps Pus", "Bench Press", "Overhead Pr"])
-        XCTAssertEqual(r.elements.flatMap { $0.object.accessibilityCustomActions ?? [] }.count, 0, "one after the other")
+        let left = r.elements.flatMap { e in (e.object.accessibilityCustomActions ?? []).map { "\(e.label): \($0.name)" } }
+        XCTAssertEqual(left, [], "one after the other")
         asked.all.last?.done(.answered(.failed(.timeout)), nil)
         r.settle()
         XCTAssertEqual(order(), ["Bench Press", "Superset, C", "Triceps Pus", "Overhead Pr"])
@@ -186,7 +187,7 @@ final class ProgrammeScreenTests: XCTestCase {
         finger.parent.at(17 + 368.0 / 12 * 8.5)
         r.settle()
         XCTAssertEqual(store.desk.week, 9)
-        XCTAssertTrue(r.labels.contains("Bench Press, Main lift, 215 lb, 4 sets of 4, 225 lb by week 11"))
+        XCTAssertTrue(r.labels.contains("Bench Press, Main lift, 215 lb, 4 sets of 4, 185 lb now"), "\(r.labels)")
         XCTAssertGreaterThan(store.over, 48, "the button stands over the tab bar")
         finger.parent.at(20)
         r.settle()

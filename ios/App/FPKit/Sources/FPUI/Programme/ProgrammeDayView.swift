@@ -144,7 +144,7 @@ struct ProgrammeLinkRow: View {
         }
         .buttonStyle(SettingsRowPress(lit: false))
         .overlay(alignment: .top) { LogHairline().padding(.horizontal, t.px(20)) }
-        .accessibilityElement(children: .combine)
+        .settingsSpoken([link.title, link.sub].compactMap { $0 }.joined(separator: ", "), enabled: true) { press(.tap(link.tap)) }
     }
 }
 
