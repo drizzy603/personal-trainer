@@ -1158,6 +1158,11 @@ identity whatever stands between them. Every size is a point at the large text s
 - *A long row of sets* scrolls: two rows are drawn while a rest runs, one in each water, and the second follows the first
   (`workoutSlid`). A finger that begins on it moves the row, not the exercises: the pan to the side
   (`ProgressMonthSwipe`, Progress' month) waits for a scroll view under the finger that is wider than its room.
+- *To the side from anywhere* (build 69): on the name, a number, − and +, or where nothing stands. `ProgressSideways` hangs
+  UIKit's pan on the list the face stands in (`ListFinger`, a view behind the part it is for), as the list's own scrolling
+  hangs there; SwiftUI's `.gesture`, up to build 68, heard only of fingers that came down on something drawn and that no button
+  kept (film, 29 Dec: five swipes from five places, none turned the page). Once a − or + that is held has begun to count, the
+  finger is its (`StepHold`).
 - *A "…" menu* is UIKit's own and opens without asking the desk. So the row chosen in it goes to the desk
   (`Press.menu`), and the whole screen rests (`Hooks.chosen`, `RootTabController.beginRest(whole: true)`): before, the
   second of two quick taps on Discard opened the exercise's own menu over the question (`testTheMenus`, seen on film on
@@ -1222,7 +1227,12 @@ programme` is refused, `not-presentable: programme is never presented`, and ther
   the way back to it, a press. A page over this one (a day's last workout) comes by the desk's order `.push` and the shelf.
 - **Whose drag it is.** Up and down is the list's. To the side it is the day beside this one's, and where there is none that
   way, or from the screen's left edge, the way back's (`ProgressSideways`; iOS 26 takes a drag to the right anywhere on a
-  pushed page as Back, so the day's own is asked first). A finger that rests on a row takes the row, and then nobody else's.
+  pushed page as Back, so the day's own is asked first). A finger that rests on a row takes the row, and then nobody else's:
+  UIKit's long press on the list (`ProgrammeLongPress`), which SwiftUI's press under the finger does not stop
+  (`Finger.canBePrevented`: that one begins with the touch, and what has begun stops every other gesture of its finger; as a
+  `.gesture` of SwiftUI's the hold never began on a row). The press goes on under the hold and comes as the finger lifts:
+  `ProgrammeHold.free` keeps it from opening the exercise. None of this shows in a test's process, where no finger comes down:
+  film it (tests/README.md, or by hand on a phone), with a finger that reports a point a frame.
 - **What a press on a filed workout was shown on goes along with it** (`Set.seen`, `List.was`): the page changes that set and that
   exercise or, where something else stands at the place by now, nothing (`stale`).
 - **An answer is never cut**: a question's answers (`ProgressSegments`) take the page's shorter words (`Option.short`) where the

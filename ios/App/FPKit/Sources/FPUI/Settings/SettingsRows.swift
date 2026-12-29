@@ -190,14 +190,17 @@ struct SettingsValue: View {
 /// still over the list, and it fades as that page goes.
 struct SettingsRowPress: ButtonStyle {
     let lit: Bool
+    /// It has come loose and goes with the finger (`ProgrammeRows`): what is carried is not pressed.
+    var loose = false
     @Environment(\.roomTheme) private var t
 
     func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed && !loose
         configuration.label
             .background {
                 t.pressed
-                    .opacity(configuration.isPressed || lit ? 1 : 0)
-                    .animation(configuration.isPressed ? nil : .easeOut(duration: 0.3), value: configuration.isPressed || lit)
+                    .opacity(pressed || lit ? 1 : 0)
+                    .animation(pressed ? nil : .easeOut(duration: 0.3), value: pressed || lit)
             }
     }
 }

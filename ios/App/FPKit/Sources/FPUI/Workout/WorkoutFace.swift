@@ -22,6 +22,8 @@ struct WorkoutLiftFace: View {
     let lift: WorkoutModel.Lift
     let desk: WorkoutDesk
     let keys: LogFormKeys
+    /// Behind all of it: a finger that goes to the side has the exercise beside this one.
+    let aside: ProgressSideways
     let press: (WorkoutDesk.Press) -> Void
     let step: (WorkoutDesk.Field, Int) -> Void
     @Environment(\.roomTheme) private var t
@@ -35,7 +37,7 @@ struct WorkoutLiftFace: View {
     var body: some View {
         GeometryReader { g in
             let column = WorkoutColumn(place: g.size.height) { parts }
-            if unscrolled { column } else { ScrollView { column }.scrollBounceBehavior(.basedOnSize).scrollIndicators(.hidden) }
+            if unscrolled { column } else { ScrollView { column.background(aside) }.scrollBounceBehavior(.basedOnSize).scrollIndicators(.hidden) }
         }
     }
 

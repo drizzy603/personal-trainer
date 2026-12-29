@@ -280,17 +280,9 @@ final class ProgressViewTests: XCTestCase {
     /// goes to the side. (SwiftUI's drag took the finger at its first 12 points, whichever way they went; it attaches a
     /// recogniser only under a real touch, so the drags themselves are seen on a phone or in a UI test.)
     func testADragUpOrDownIsTheLists() {
-        final class Going: UIPanGestureRecognizer {
-            var way = CGPoint.zero
-            override func velocity(in view: UIView?) -> CGPoint { way }
-        }
-        let going = Going(), swipe = ProgressMonthSwipe()
-        func begins(_ x: CGFloat, _ y: CGFloat) -> Bool {
-            going.way = CGPoint(x: x, y: y)
-            return swipe.gestureRecognizerShouldBegin(going)
-        }
-        for (x, y) in [(0, -300), (0, 1500), (60, -200), (-300, 300), (100, -90)] as [(CGFloat, CGFloat)] { XCTAssertEqual(begins(x, y), false, "\(x) \(y)") }
-        for (x, y) in [(300, 0), (-1500, 40), (200, -100), (-200, 120)] as [(CGFloat, CGFloat)] { XCTAssertEqual(begins(x, y), true, "\(x) \(y)") }
+        let finger = GoingFinger(), swipe = ProgressMonthSwipe()
+        for (x, y) in [(0, -12), (0, 60), (6, -20), (-12, 12), (10, -9)] as [(CGFloat, CGFloat)] { XCTAssertEqual(finger.begins(swipe, by: x, y), false, "\(x) \(y)") }
+        for (x, y) in [(12, 0), (-60, 2), (20, -10), (-20, 12), (-191, 0)] as [(CGFloat, CGFloat)] { XCTAssertEqual(finger.begins(swipe, by: x, y), true, "\(x) \(y)") }
         // and where it goes, once it has begun: to the older month as the finger goes right
         XCTAssertEqual(ProgressMonthSwipe.step(CGPoint(x: 60, y: 20)), -1)
         XCTAssertEqual(ProgressMonthSwipe.step(CGPoint(x: -60, y: -39)), 1)

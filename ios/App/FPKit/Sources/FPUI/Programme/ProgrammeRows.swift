@@ -29,7 +29,7 @@ struct ProgrammeRows: View {
         .animation(still ? nil : .easeOut(duration: LogScreen.turn), value: week)
         .contentShape(Rectangle())
         .onChange(of: movable ? names : [], initial: true) { hold.names = $1 }
-        .modifier(ProgrammeHeld(hold: hold) { from, to in press(.place(from: from, to: to)) })
+        .background(ProgrammeLongPress(hold: hold) { from, to in press(.place(from: from, to: to)) })
         .sensoryFeedback(.selection, trigger: hold.drag?.to) { a, b in a != nil && b != nil }
         // whatever else comes to stand here is not what the finger has
         .onChange(of: [String(week)] + day.rows.map(\.exercise.id)) { hold.lost() }
@@ -66,7 +66,7 @@ struct ProgrammeRows: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(SettingsRowPress(lit: false))
+        .buttonStyle(SettingsRowPress(lit: false, loose: hold.drag != nil))
         .settingsSpoken(look.spoken, enabled: true, act: open)
         .accessibilityActions {
             if movable, p > 0 { Button("Move up") { press(.place(from: p, to: p - 1)) } }
@@ -134,41 +134,39 @@ final class ProgrammeHold: ObservableObject {
     }
 }
 
-/// A finger that rests on the rows takes the one under it.
-private struct ProgrammeHeld: ViewModifier {
-    let hold: ProgrammeHold
-    let done: (Int, Int) -> Void
-
-    func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) { content.gesture(ProgrammeLongPress(hold: hold, done: done)) } else { content }
+/// A finger that rests on the rows takes the one under it: until this long press begins the finger is the list's or the row's,
+/// and from then on nobody else's.
+struct ProgrammeLongPress: UIViewRepresentable {
+    /// SwiftUI's own press begins with the touch, and what has begun stops every other gesture of that finger. This one is stopped
+    /// by a finger that has set out alone, down the list or to the side.
+    final class Finger: UILongPressGestureRecognizer {
+        override func canBePrevented(by other: UIGestureRecognizer) -> Bool { other is UIPanGestureRecognizer && super.canBePrevented(by: other) }
     }
-}
 
-/// UIKit's long press: until it begins the finger is the list's or the row's, and from then on nobody else's.
-@available(iOS 18.0, *)
-private struct ProgrammeLongPress: UIGestureRecognizerRepresentable {
     let hold: ProgrammeHold
     let done: (Int, Int) -> Void
 
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> ProgrammeCarrier { ProgrammeCarrier(hold) }
+    func makeCoordinator() -> ProgrammeCarrier { ProgrammeCarrier(hold) }
 
-    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
-        let g = UILongPressGestureRecognizer()
+    func makeUIView(context: Context) -> ListFinger {
+        let c = context.coordinator, g = Finger(target: c, action: #selector(ProgrammeCarrier.felt)), v = ListFinger(g)
         g.minimumPressDuration = ProgrammeCarrier.wait
-        g.delegate = context.coordinator
-        return g
+        g.delegate = c
+        c.rows = v
+        return v
     }
 
-    func handleUIGestureRecognizerAction(_ g: UILongPressGestureRecognizer, context: Context) {
-        context.coordinator.changed(g.state, finger: g.location(in: nil), y: context.converter.localLocation.y, window: g.view?.window, done)
-    }
+    func updateUIView(_ v: ListFinger, context: Context) { context.coordinator.done = done }
 }
 
-/// Carries the row that is held: with the finger, and with the list, which goes on by itself while the finger rests near the
-/// end of what is seen of it.
+/// Carries the row that is held (`ProgrammeLongPress`): with the finger, and with the list, which goes on by itself while the
+/// finger rests near the end of what is seen of it.
 @MainActor
 final class ProgrammeCarrier: NSObject, UIGestureRecognizerDelegate {
     static let wait = 0.38
+    /// What stands behind the rows, as large as they are.
+    weak var rows: UIView?
+    var done: (Int, Int) -> Void = { _, _ in }
     private let hold: ProgrammeHold
     private weak var list: UIScrollView?
     private var finger: CGFloat = 0, start: CGFloat = 0
@@ -176,7 +174,11 @@ final class ProgrammeCarrier: NSObject, UIGestureRecognizerDelegate {
 
     init(_ hold: ProgrammeHold) { self.hold = hold }
 
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool { ListFinger.on(rows, touch) }
+
     func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { hold.names.count > 1 }
+
+    @objc func felt(_ g: UILongPressGestureRecognizer) { changed(g.state, finger: g.location(in: nil), y: g.location(in: rows).y, window: g.view?.window, done) }
 
     /// finger: in the window; y: down the rows.
     func changed(_ state: UIGestureRecognizer.State, finger p: CGPoint, y: CGFloat, window: UIView?, _ done: @escaping (Int, Int) -> Void) {

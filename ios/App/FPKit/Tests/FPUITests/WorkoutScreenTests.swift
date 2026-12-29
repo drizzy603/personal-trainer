@@ -341,6 +341,41 @@ final class WorkoutScreenTests: XCTestCase {
         XCTAssertEqual([(nil, 1), (1, nil), (nil, nil)].map { WorkoutLive.side(of: $0.0, after: $0.1) }, [0, 0, 0], "out of a rest it is just there")
     }
 
+    /// Wherever on the exercise the finger comes down, on its name, a number, a button or where nothing stands: up to build 68 it
+    /// was only on some of the words. While the keys are up it is the text's, and once a − or + has begun to count, that one's.
+    func testToTheSideFromAnywhere() throws {
+        let g = try rig(whole: false), finger = GoingFinger()
+        func swipe() throws -> ProgressMonthSwipe {
+            let all = g.views(UIScrollView.self).flatMap { $0.gestureRecognizers ?? [] }.compactMap { $0.delegate as? ProgressMonthSwipe }
+            XCTAssertEqual(all.count, 1)
+            return try XCTUnwrap(all.first)
+        }
+        let s = try swipe(), face = try XCTUnwrap(s.over).convert(try XCTUnwrap(s.over).bounds, to: nil)
+        XCTAssertEqual([face.minX, face.maxX], [0, 402])
+        XCTAssertEqual(face.minY, 150, accuracy: 2, "from the name")
+        XCTAssertGreaterThan(face.maxY, 690, "to the sets")
+        for (x, y) in [(60, 180), (340, 180), (200, 390), (355, 390), (200, 480)] as [(CGFloat, CGFloat)] {
+            XCTAssertTrue(finger.begins(s, at: CGPoint(x: x, y: y), by: -14), "\(x) \(y)")
+        }
+        XCTAssertFalse(finger.begins(s, at: CGPoint(x: 200, y: 80), by: -14), "the row at the top")
+        g.page.pass(1)
+        s.go(1)
+        XCTAssertEqual(g.asked(), ["act go:Overhead Press"])
+
+        g.type("205", into: "Weight, lb")
+        XCTAssertFalse(finger.begins(try swipe(), by: -14), "the keys are up")
+    }
+
+    /// A − or + counts while it is held, from a third of a second on. Whoever goes to the side before that has not pressed it.
+    func testAStepThatCounts() {
+        let hold = StepHold()
+        XCTAssertFalse(hold.counts)
+        hold.press(true, now: 100)
+        XCTAssertEqual([100.1, 100.29, 100.31, 103].map { hold.counts(now: $0) }, [false, false, true, true])
+        hold.press(false, now: 103)
+        XCTAssertFalse(hold.counts(now: 104))
+    }
+
     /// A row with more sets than fit goes to the side itself: a finger on it is not on its way to the next exercise.
     func testTheRowOfSetsKeepsItsFinger() {
         let swipe: any UIGestureRecognizerDelegate = ProgressMonthSwipe(), mine = UIPanGestureRecognizer(), list = UIScrollView(frame: CGRect(x: 0, y: 0, width: 300, height: 50))

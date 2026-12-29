@@ -49,8 +49,8 @@ struct ProgrammeScreen: TabScreenContent {
         return VStack(spacing: 0) {
             if let p = store.desk.plan, let w = p.week(store.desk.week), let d = store.desk.shownDay {
                 ProgrammeDayView(plan: p, week: w, day: d, ticked: store.desk.ticked(d.id), movable: store.desk.movable) { store.press($0) }
-                    .contentShape(Rectangle())
-                    .modifier(ProgressSideways(there: { beside($0) != nil }, edge: ProgrammeWeeks.edge) { way in beside(way).map { store.press(.day($0)) } })
+                    // to the right of the first day lies the way back; to the left of the last one nothing, and a row is not pressed either
+                    .background(ProgressSideways(may: { $0 > 0 || beside($0) != nil }, edge: ProgrammeWeeks.edge) { way in beside(way).map { store.press(.day($0)) } })
             } else if let p = store.desk.plan, let none = p.none {
                 VStack(spacing: t.px(22)) {
                     Text(verbatim: none).settingsText(17, line: 23, weight: 400, em: t.rowTracking, t).foregroundStyle(t.color(.lite))

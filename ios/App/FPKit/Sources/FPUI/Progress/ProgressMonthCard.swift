@@ -24,8 +24,7 @@ struct ProgressMonthCard: View {
                     weekdays
                     days(m).id(m.id).transition(.opacity)
                 }
-                .contentShape(Rectangle())
-                .modifier(ProgressSideways(go: go))
+                .background(ProgressSideways(go: go))
                 legend.padding(.top, t.px(14))
                 facts(m)
                 if !kept.picking { buttons(m) }
@@ -202,80 +201,6 @@ struct ProgressMonthCard: View {
             .padding(.top, t.px(16))
         }
     }
-}
-
-/// A finger that goes to the side (`ProgressMonthPan`) turns the page: a month, an exercise, a day. The native tabs run on
-/// iOS 26 and later; below 18 the package's pages have their buttons alone.
-struct ProgressSideways: ViewModifier {
-    /// There is a page that way: +1 the next one, -1 the one before. Where there is none the drag is somebody else's.
-    var there: (Int) -> Bool = { _ in true }
-    /// A drag that begins this near the screen's left edge is the way back's.
-    var edge: CGFloat = 0
-    let go: (Int) -> Void
-
-    func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) { content.gesture(ProgressMonthPan(there: there, edge: edge, go: go)) } else { content }
-    }
-}
-
-/// A finger that goes to the side over the days: to the other month. UIKit's pan, which can say no before it begins: a
-/// drag that goes up or down is the list's, over the days as over the rows. (SwiftUI's own drag took the finger after a
-/// few points, whichever way they went, and the list then stood still.) Once it has begun the day under it is no press.
-@available(iOS 18.0, *)
-struct ProgressMonthPan: UIGestureRecognizerRepresentable {
-    var there: (Int) -> Bool = { _ in true }
-    var edge: CGFloat = 0
-    let go: (Int) -> Void
-
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> ProgressMonthSwipe { ProgressMonthSwipe(there: there, edge: edge) }
-
-    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
-        let g = UIPanGestureRecognizer()
-        g.maximumNumberOfTouches = 1
-        g.delegate = context.coordinator
-        return g
-    }
-
-    func updateUIGestureRecognizer(_ g: UIPanGestureRecognizer, context: Context) { context.coordinator.there = there }
-
-    func handleUIGestureRecognizerAction(_ g: UIPanGestureRecognizer, context: Context) {
-        if g.state == .ended, let step = ProgressMonthSwipe.step(g.translation(in: g.view)), there(step) { go(step) }
-    }
-}
-
-/// Which drags are the month's, and where they go.
-final class ProgressMonthSwipe: NSObject, UIGestureRecognizerDelegate {
-    var there: (Int) -> Bool
-    private let edge: CGFloat
-
-    init(there: @escaping (Int) -> Bool = { _ in true }, edge: CGFloat = 0) {
-        self.there = there
-        self.edge = edge
-    }
-
-    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool { edge == 0 || touch.location(in: nil).x >= edge }
-
-    func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
-        guard let v = (g as? UIPanGestureRecognizer)?.velocity(in: g.view) else { return false }
-        return abs(v.x) > 1.5 * abs(v.y) && there(v.x < 0 ? 1 : -1)
-    }
-
-    /// On a page of a stack iOS 26 takes a drag to the right anywhere as the way back: only where there is no page before.
-    func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-        guard #available(iOS 26.0, *) else { return false }
-        var up: UIResponder? = g.view
-        while let u = up { if let stack = u as? UINavigationController { return other === stack.interactiveContentPopGestureRecognizer }; up = u.next }
-        return false
-    }
-
-    /// A row under the finger that goes to the side itself has the first word.
-    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRequireFailureOf other: UIGestureRecognizer) -> Bool {
-        guard let list = other.view as? UIScrollView, other === list.panGestureRecognizer else { return false }
-        return list.contentSize.width > list.bounds.width
-    }
-
-    /// The months to go, for a finger that has moved this far: nil after a nudge, and for one that turned up or down.
-    static func step(_ d: CGPoint) -> Int? { abs(d.x) > 44 && abs(d.x) > abs(d.y) ? (d.x < 0 ? 1 : -1) : nil }
 }
 
 /// Quiet buttons side by side, or one under the other when a word would not stand on one line.

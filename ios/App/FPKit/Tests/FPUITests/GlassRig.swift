@@ -189,4 +189,25 @@ final class SheetsStandIn: FormSheets {
         if held != nil { held?.append(done) } else { DispatchQueue.main.async(execute: done) }
     }
 }
+
+/// A finger as a gesture's delegate hears of it: it comes down somewhere, and by the time the gesture may begin it has gone a
+/// way. Of its speed UIKit knows nothing then (`velocity(in:)` is zero) while all of that way came in one movement, as the
+/// first one of a quick flick does: so it is here.
+final class GoingFinger: UIPanGestureRecognizer {
+    private final class Touch: UITouch {
+        var at = CGPoint.zero
+        override func location(in view: UIView?) -> CGPoint { view?.convert(at, from: nil) ?? at }
+    }
+
+    private let touch = Touch()
+    private var at = CGPoint.zero
+
+    override func location(in view: UIView?) -> CGPoint { view?.convert(at, from: nil) ?? at }
+
+    /// Points of the window.
+    func begins(_ d: any UIGestureRecognizerDelegate, at from: CGPoint = CGPoint(x: 200, y: 400), by x: CGFloat = 0, _ y: CGFloat = 0) -> Bool {
+        (touch.at, at) = (from, CGPoint(x: from.x + x, y: from.y + y))
+        return (d.gestureRecognizer?(self, shouldReceive: touch) ?? true) && (d.gestureRecognizerShouldBegin?(self) ?? true)
+    }
+}
 #endif

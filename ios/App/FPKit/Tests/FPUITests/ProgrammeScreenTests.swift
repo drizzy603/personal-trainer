@@ -254,12 +254,12 @@ final class ProgrammeScreenTests: XCTestCase {
 
     /// A drag to the side is the day's where there is a day that way; else, and from the screen's edge, it is the way back's.
     func testADragToTheSide() throws {
-        final class Going: UIPanGestureRecognizer { var v = CGPoint.zero; override func velocity(in view: UIView?) -> CGPoint { v } }
-        let going = Going(), swipe = ProgressMonthSwipe(there: { $0 > 0 }, edge: 24)
-        func begins(_ x: CGFloat, _ y: CGFloat) -> Bool { going.v = CGPoint(x: x, y: y); return swipe.gestureRecognizerShouldBegin(going) }
-        XCTAssertTrue(begins(-300, 20))
-        XCTAssertFalse(begins(300, 20), "there is no day before it")
-        XCTAssertFalse(begins(-100, 90), "up the page")
+        let going = GoingFinger(), swipe = ProgressMonthSwipe(may: { $0 > 0 }, edge: 24)
+        XCTAssertTrue(going.begins(swipe, by: -14, 1))
+        XCTAssertFalse(going.begins(swipe, by: 14, 1), "there is no day before it")
+        XCTAssertFalse(going.begins(swipe, by: -10, 9), "up the page")
+        XCTAssertFalse(going.begins(swipe, at: CGPoint(x: 23, y: 400), by: -14), "the edge is the way back's")
+        XCTAssertTrue(going.begins(swipe, at: CGPoint(x: 24, y: 400), by: -14))
 
         // iOS 26 takes a drag to the right anywhere as the way back: not before the day has had its say
         guard #available(iOS 26.0, *) else { return }
@@ -273,6 +273,63 @@ final class ProgrammeScreenTests: XCTestCase {
         let back = try XCTUnwrap(nav.interactiveContentPopGestureRecognizer)
         XCTAssertTrue(swipe.gestureRecognizer(going, shouldBeRequiredToFailBy: back))
         XCTAssertFalse(swipe.gestureRecognizer(going, shouldBeRequiredToFailBy: UIPanGestureRecognizer()))
+    }
+
+    /// A row is a button as wide as the screen, and SwiftUI's own way for a gesture waits until the button under the finger gives
+    /// it up, which that one never does to a finger that rests or goes to the side (seen under a real finger, 29 Dec): both of
+    /// a finger's ways with a day hang on the list itself.
+    func testWhatAFingerDoesHangsOnTheList() throws {
+        let store = try XCTUnwrap(ProgrammeStore(key: "pg:plan", logs: 1)), asked = Asked()
+        store.hooks.ask = { asked.all.append(($0, $1)) }
+        store.clock = { [unowned self] in now }
+        store.shown()
+        let r = GlassRig(ProgrammeScreen(store: store, look: { nil }, room: .heavyweight, paper: true), CGSize(width: 402, height: 874))
+        rigs.append(r)
+        asked.all.last?.done(.answered(.done(IntentReply(json: .object(["ok": true, "plan": try ProgrammeViewTests.json("plan")])))), nil)
+        r.settle()
+        let list = try XCTUnwrap(r.views(UIScrollView.self).max { $0.bounds.height < $1.bounds.height })
+        func holds() -> [TimeInterval] { (list.gestureRecognizers ?? []).filter { $0.delegate is ProgrammeCarrier }.compactMap { ($0 as? ProgrammeLongPress.Finger)?.minimumPressDuration } }
+        func sides() -> Int { (list.gestureRecognizers ?? []).filter { $0 is UIPanGestureRecognizer && $0.delegate is ProgressMonthSwipe }.count }
+        // the day that goes stays until the new one has come up, a quarter of a second
+        func to(_ day: String) { now += 5; store.press(.day(day)); r.settle(20) }
+        XCTAssertEqual(holds(), [ProgrammeCarrier.wait])
+        XCTAssertEqual(sides(), 1)
+        // to the left the finger is taken at the last day too, where nothing comes: it began on a row, and pressed that one else
+        func ways() -> [Bool] {
+            let s = (list.gestureRecognizers ?? []).compactMap { $0.delegate as? ProgressMonthSwipe }.first
+            return s.map { s in [-14, 14].map { GoingFinger().begins(s, at: CGPoint(x: 200, y: 500), by: $0) } } ?? []
+        }
+        XCTAssertEqual(ways(), [true, false], "Push: to the right it is the way back")
+        // another day has rows of its own, and one hold, not two; one with nothing on it has none
+        to("Pull")
+        XCTAssertEqual([holds().count, sides()], [1, 1])
+        XCTAssertEqual(ways(), [true, true])
+        to("Arms")
+        XCTAssertEqual([holds().count, sides()], [0, 1])
+        XCTAssertEqual(ways(), [true, true])
+        to("Push")
+        XCTAssertEqual([holds().count, sides()], [1, 1])
+    }
+
+    /// What hangs on the list takes the fingers that come down on its own part of it, wherever they go from there.
+    func testAFingerBesideTheDay() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874)), part = UIView(frame: CGRect(x: 0, y: 200, width: 402, height: 300))
+        window.addSubview(part)
+        let finger = GoingFinger(), swipe = ProgressMonthSwipe(), hold = ProgrammeHold(), carrier = ProgrammeCarrier(hold)
+        hold.names = ["Bench Press", "Overhead Press"]
+        (swipe.over, carrier.rows) = (part, part)
+        for (y, on) in [(199, false), (201, true), (499, true), (501, false)] as [(CGFloat, Bool)] {
+            XCTAssertEqual(finger.begins(swipe, at: CGPoint(x: 200, y: y), by: -60, y == 201 ? -20 : 20), on, "\(y)")
+            XCTAssertEqual(finger.begins(carrier, at: CGPoint(x: 200, y: y)), on, "\(y)")
+        }
+    }
+
+    /// SwiftUI's own press begins with the touch, and what has begun stops every other gesture that has not: but not this one.
+    /// A finger that has set out, down the list or to the side, does.
+    func testThePressUnderTheFingerDoesNotStopTheHold() {
+        let hold = ProgrammeLongPress.Finger()
+        XCTAssertFalse(hold.canBePrevented(by: UITapGestureRecognizer()))
+        XCTAssertTrue(hold.canBePrevented(by: UIPanGestureRecognizer()))
     }
 
     // MARK: The bar
