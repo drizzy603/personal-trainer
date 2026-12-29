@@ -870,7 +870,7 @@ run('T50: a workout opened during the round\'s drain wait holds the round, and i
       autoAdvanceWeek();   // the round's morning: the swap waits for the queue
       const r = { waiting: !!_nrDrainWait };
       switchTab('log'); switchLogSub('workout');
-      openDeckRunner('Legs'); await wait(20);   // START, before the queue has answered
+      openDeckRunner('Legs', true); await wait(20);   // before the queue has answered, whoever opened it: START itself waits (T50b)
       r.built = runnerSession.week;
       runnerEngaged = true; runnerSetWeight(260); runnerSetReps(5); runnerCompleteSet(); runnerSkipRest();
       await wait(900);
@@ -886,6 +886,32 @@ run('T50: a workout opened during the round\'s drain wait holds the round, and i
     assert(out.after.cycle === 2 && out.after.week === 1 && out.after.anchored && out.after.sq1 === 227.5, 'round 2 starts once it is saved, built with it: ' + JSON.stringify(out.after));
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join('|'));
   } finally { await app.close(); }
+});
+
+// The round's morning, the app just opened: START, the widget's and a day's own button all wait for the round, however slow the queue is,
+// and the last of them counts. Until 2026-12-29 each opened the old round's last week, and that workout held the new round back.
+run('T50b: a Start pressed while the round waits for the queue opens the round\'s own week 1', async () => {
+  for (const [how, slot] of [['startTodaySession(true)', 'Push'], ['startTodaySession()', 'Push'], ["openDeckRunner('Legs')", 'Legs'], ["openDeckRunner('Legs'); startTodaySession(true)", 'Push'], ["startTodaySession(true); openDeckRunner('Legs')", 'Legs']]) {
+    const app = await boot({ native: true, seed: { kt_week: '12' } });
+    try {
+      await finalWeekSunday(app);
+      const out = await app.page.evaluate(async ({ LOGS, ROUND_STATE, how }) => {
+        eval(LOGS); eval(ROUND_STATE);
+        const wait = ms => new Promise(res => setTimeout(res, ms)), next = addDays(sessionStorage.getItem('__mon'), 7);
+        await wait(1500);
+        Capacitor.Plugins.TrovoWatch.getPendingSessions = () => new Promise(res => setTimeout(() => res({ sessions: [] }), 400));
+        const cr = getCustomRoutine(); cr.weekPlan = ['Push', 'Rest', 'Pull', 'Rest', 'Legs', 'Rest', 'Rest']; cr.weeks.forEach(w => { delete w.weekPlan; }); lsSet('kt_routine', cr);
+        __setNow(next + 'T07:00:00'); autoAdvanceWeek();
+        const r = { waiting: !!_nrDrainWait }; switchTab('log'); switchLogSub('workout');
+        (0, eval)(how); await wait(20); r.soon = [!!runnerSession, runnerOpen, !!document.getElementById('sessionOverviewOverlay')]; await wait(900);
+        if (document.getElementById('sessionOverviewOverlay')) { closeSessionOverview(); openDeckRunner(); await wait(20); }
+        return Object.assign(r, { mine: runnerSession && [runnerSession.type, runnerSession.week, runnerOpen], round: roundState(), held: _nrHeld });
+      }, { LOGS, ROUND_STATE, how });
+      assert(out.waiting && !out.soon[0] && !out.soon[1] && !out.soon[2], how + ': nothing opens on the old round: ' + JSON.stringify(out));
+      assert(JSON.stringify(out.mine) === JSON.stringify([slot, 1, true]) && out.round.cycle === 2 && out.round.week === 1 && !out.held, how + ': round 2\'s week 1: ' + JSON.stringify(out));
+      assert(app.errors.length === 0, 'no page errors: ' + app.errors.join('|'));
+    } finally { await app.close(); }
+  }
 });
 
 run('T24: another day started over the workout that held the round starts the round first, and is its week 1', async () => {

@@ -334,6 +334,27 @@ pressing('a record is said once there is room for it: of a pair in the rest afte
   same('records', got, { rest: ['Cable Fly 2', 'rest', FLY], before: ['Cable Fly 2', 'no rest', 'none'], pair: ['Triceps Pushdown 2', 'no rest', 'none'],
     last: ['nothing left', 'no rest', 'Record, Triceps Pushdown: 65 lb \u00d7 12. Your best was 60 lb.'], asked: ['Finish workout', 'Cable Fly'], fixed: ['ok', 'nothing left', 'no rest', FLY] });
 });
+// What is said since the last rest is one list, whatever happens to a set of it in between.
+pressing('a record of a pair\u2019s first half outlives what is done to its sets in the rest: taken out and back again, and the second half taken back and logged anew', 'pair-b', async (page) => {
+  const got = await page.evaluate(async () => {
+    const o = {}, r = () => { const m = _wkModel(1); return [m.rest ? 'rest' : 'no rest', m.record ? m.record.title : 'none', m.ask ? m.ask.text.split('.')[0] : 'nothing asked']; }, undo = async () => { await FPScreens.call('toast.undo', { id: __fpShell.of('toast').pop().undo }); await __wait(60); };
+    await __set({ id: 'fix', lift: 'Cable Fly', set: 1, seen: 2, load: '45' }); o.said = r();
+    await __set({ id: 'remove', lift: 'Cable Fly', set: 1, seen: 2 }); await __wait(60); o.out = r()[1]; await undo(); o.back = r();
+    await __set({ id: 'remove', lift: 'Triceps Pushdown', set: 1, seen: 2 }); await __wait(60); o.half = r(); await __log(); o.anew = r(); return o;
+  });
+  const both = ['rest', 'Record, Cable Fly', 'Cable Fly'];
+  same('said', got, { said: both, out: 'none', back: both, half: ['no rest', 'none', 'nothing asked'], anew: both });
+});
+pressing('a carry\u2019s record is said like any other, and nothing is asked about it', 'odd', async (page) => {
+  const got = await page.evaluate(async () => {
+    const r = () => { const m = _wkModel(1); return [m.rest ? 'rest' : 'no rest', m.record && m.record.title, m.ask ? m.ask.lift : 'nothing asked']; };
+    await __do('go:Farmer Carry'); await __log({ load: '95' }); const o = { alone: r(), told: await __set({ id: 'effort', lift: 'Farmer Carry', set: 0, value: '10' }), kept: runnerRpeLog['Farmer Carry'].join() };
+    // and as the first half of a pair, whose second half is taken back and logged anew
+    await __do('rest.skip', _wkModel(1).rest.less.tap.value); runnerSession.exercises[_runnerIdxOf('Farmer Carry')].ss = true; await __wait(400); await __do('go:Farmer Carry'); await __log({ load: '100' }); await __log(); o.pair = r();
+    await __set({ id: 'remove', lift: 'Face Pull', set: 0, seen: 1 }); await __wait(60); await __log(); o.anew = r(); return o;
+  });
+  same('said', got, { alone: ['rest', 'Record', 'nothing asked'], told: 'stale', kept: '7', pair: ['rest', 'Record, Farmer Carry', 'Face Pull'], anew: ['rest', 'Record, Farmer Carry', 'Face Pull'] });
+});
 // The question stands in the model by itself: a set that is put right hours later is asked the same way.
 ['first', 'record', 'waiting', 'end'].forEach((state) => pressing('the question about effort and its answers: ' + state, state, async (page) => {
   const got = await page.evaluate(() => { const m = JSON.parse(_nativeJSON(_wkModel(1))), e = m.effort; return [e ? e.text + ' ' + e.options.map((o) => [o.value, o.title, o.spoken].join('/')).join(', ') : 'none', m.ask && 'options' in m.ask ? 'answers twice' : '']; });
@@ -663,6 +684,15 @@ pressing('Start pressed twice while the new round still waits for the watch\u201
   });
   same('the round', got, { first: [true, false, [1, 10]], second: [true, false, [1, 10]], mine: [1, true], now: [2, 1] });
 });
+for (const how of ['at once', 'when its Undo has gone']) pressing('Start pressed ' + how + ' while the new round waits for the watch\u2019s queue, and another day\u2019s after it: the last one counts, and it is the new round\u2019s', 'first', async (page) => {
+  const got = await page.evaluate(async (soon) => {
+    const o = {}, c = () => [getCustomRoutine().cycle || 1, currentWeek], start = async (day) => { const r = await FPScreens.call('log.act', { id: 'start', value: day }); await __wait(500); return [r.ok, runnerOpen, c()]; };
+    Capacitor.Plugins.TrovoWatch.getPendingSessions = () => new Promise((r) => setTimeout(() => r({ sessions: '[]' }), 3000));
+    await __log(); lsSet('kt_routine_next', { startsOn: _mondayKeyOf(todayISO()), at: Date.now() - 86400000 * 3 }); autoAdvanceWeek(); await __wait(50); await __do('discard'); await __yes(); await __wait(soon ? 200 : 7000);
+    o.push = await start('Push'); o.legs = await start('Legs'); for (let n = 0; n < 60 && !runnerOpen; n++) await __wait(100); o.mine = runnerSession && [runnerSession.type, runnerSession.week, runnerOpen]; o.now = c(); return o;
+  }, how === 'at once');
+  same('the round', got, { push: [true, false, [1, 10]], legs: [true, false, [1, 10]], mine: ['Legs', 1, true], now: [2, 1] });
+});
 pressing('the page\u2019s own deck knows no skipping: there an exercise left out counts as it always did', 'first', async (page) => {
   const got = await page.evaluate(async () => {
     const o = {}; await __log(); await __do('skip:Bench Press'); o.mine = _wkModel(1).count.text; _fpTabSwitch('workout', false); await __wait(150);
@@ -878,15 +908,31 @@ pressing('the next weight is offered where every set was easy, and never for a c
   });
   same('by its sets', got.sets, [true, false, false, true]); same('a carry: here, and on the deck, which asks about it', [got.carry, got.deck], [false, true]);
 });
+pressing('an effort nobody gave counts nowhere: no +5 for a carry or a hold, and none in the averages; an old log goes by its hardest set', 'first', async (page) => {
+  const got = await page.evaluate(() => {
+    const o = {}, cr = getCustomRoutine(), rest = getSessions().slice(1), first = getSessions()[0], put = (...xs) => { lsSet('kt_sessions', [Object.assign({}, first, { type: 'Push', date: addDays(_mostRecentMonday(), -7), exercises: xs })].concat(rest)); };
+    const X = (name, effort, more) => Object.assign({ name, isMain: true, sets: 3, reps: [40, 40, 40], weight: 70, weightLog: [70, 70, 70], rpe: effort, rpeLog: [effort, effort, effort] }, more);
+    const offered = (name, more) => { cr.weeks.forEach((w) => { w.push = [{ name, sets: 3, reps: 40, weight: 70, rpe: 7, isMain: true }]; }); lsSet('kt_routine', cr); put(X(name, 7, more)); return _progressionLifts().map((x) => x.name).join(); };
+    const all = () => { const r = { offers: ['Farmer Carry', 'Weighted Plank', 'Hack Squat'].map((x) => offered(x)), blank: offered('Hack Squat', { rpeLog: ['', '', ''] }) }; put(X('Farmer Carry', 7), X('Hack Squat', 9)); r.mixed = _cmpAvgRpe(getSessions()[0]); lsSet('kt_sessions', getSessions().slice(0, 1)); r.month = _avgRpe(28); put(X('Farmer Carry', 7), X('Plank', 8)); r.none = _cmpAvgRpe(getSessions()[0]); put(X('Hack Squat', 8, { rpeLog: undefined }), X('Farmer Carry', 6, { rpeLog: undefined })); lsSet('kt_sessions', getSessions().slice(0, 1)); r.one = [_cmpAvgRpe(getSessions()[0]), _avgRpe(28)]; return r; };
+    const old = (l) => { put({ name: 'Bench Press', isMain: true, sets: l.map((rpe) => ({ reps: 5, weight: 195, rpe })) }); return !!_overloadSuggestion({ name: 'Bench Press', sets: 4, reps: 5, weight: 195 }); };
+    o.old = [[6, 7, 8, 10], [10, 6, 6, 6], [6, 7, 7, 6]].map(old); o.own = all(); FP_WORKOUT = false; o.deck = all(); return o;
+  });
+  same('an old log', got.old, [false, false, true]);
+  same('here', got.own, { offers: ['', '', 'Hack Squat'], blank: '', mixed: 9, month: 9, none: null, one: [8, 8] });
+  same('on the deck, which asks about each', got.deck, { offers: ['Farmer Carry', 'Weighted Plank', 'Hack Squat'], blank: '', mixed: 8, month: 8, none: 7.5, one: [7, 7] });
+});
 pressing('an exercise skipped here and done elsewhere is done: with Log all on the page\u2019s own deck, or on the watch', 'first', async (page) => {
   const got = await page.evaluate(async () => {
     const o = {}, l = (k) => { const x = _wkModel(1).lifts[k]; return [x.state, x.row.sub || x.row.sets, x.menu.map((r) => r.title).slice(1).join()]; };
     await __do('skip:Overhead Press'); o.out = l(1)[0]; _fpTabSwitch('workout', false); await __wait(150); runnerGoTo(1); runnerLogAllAtTarget(); _fpTabSwitch('workout', true); await __wait(200); o.deck = l(1);
     await __do('skip:Cable Fly'); const live = (n) => _onWatchLive({ dayName: 'Push', slot: 'Push', startedAt: runnerSession.startedAt, reps: { 'Overhead Press': [6, 6, 6], 'Cable Fly': Array(n).fill(12) }, weights: { 'Cable Fly': 35 } });
-    live(0); await __wait(); o.quiet = l(3)[0]; live(1); await __wait(); o.watch = l(3)[0]; await __wait(400); await __do('skip:Cable Fly'); live(1); await __wait(); o.again = l(3)[0]; return o;
+    live(0); await __wait(); o.quiet = l(3)[0]; live(1); await __wait(); o.watch = l(3)[0]; await __wait(400); await __do('skip:Cable Fly'); live(1); await __wait(); o.again = l(3)[0];
+    // and once a set of it was put right on the iPhone, which owns it then
+    await __set({ id: 'fix', lift: 'Cable Fly', set: 0, seen: 1, count: '11' }); live(1); await __wait(); o.fixed = l(3)[0]; live(2); await __wait(); o.more = [l(3)[0], runnerRepsLog['Cable Fly'].join()]; return o;
   });
   same('on the deck', [got.out, got.deck[0], got.deck[2]], ['out', 'done', 'Sets, reps and weight,Swap for another exercise,One more set']);
   same('on the watch: a set of it takes it up, its older ones do not', [got.quiet, got.watch, got.again], ['out', 'now', 'out']);
+  same('one put right here: the next set there takes it up too', [got.fixed, got.more], ['out', ['now', '11,12']]);
 });
 pressing('a set logged on the page\u2019s own deck in between: the record and the question of the one before it are over', 'record', async (page) => {
   const got = await page.evaluate(async () => {
