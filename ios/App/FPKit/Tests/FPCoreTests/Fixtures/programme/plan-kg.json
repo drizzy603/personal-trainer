@@ -356,7 +356,14 @@
        "n": 22.5,
        "joined": true
       }
-     ]
+     ],
+     "last": {
+      "title": "Last workout",
+      "sub": "Tuesday, October 6, 7 sets",
+      "tap": {
+       "page": "pg:log:1791280800000:2026-10-06"
+      }
+     }
     },
     {
      "id": "Pull",

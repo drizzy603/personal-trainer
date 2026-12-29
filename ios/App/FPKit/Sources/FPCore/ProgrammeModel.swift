@@ -106,6 +106,8 @@ public struct ProgrammePlan: Equatable, Sendable {
         public let rows: [Row]
         /// What was changed about the day, and the way back.
         public let foot: [Foot]
+        /// Its last workout, and the way to it: in the week it is.
+        public let last: Link?
     }
 
     public struct Row: Equatable, Sendable {
@@ -113,6 +115,8 @@ public struct ProgrammePlan: Equatable, Sendable {
         public let exercise: ProgressExercises.Row
         /// Its heaviest set in the unit on screen; nil: nothing is loaded.
         public let load: Double?
+        /// "Changed by you", "Added by you"; nil: it stands as the coach wrote it.
+        public let yours: String?
     }
 
     public struct Foot: Equatable, Sendable {
@@ -179,13 +183,14 @@ extension ProgrammePlan.Day {
             above = false
             let row = try ProgressExercises.Row(json: r, above: under, out: &skips)
             above = true
-            return ProgrammePlan.Row(exercise: row, load: r["n"]?.double)
+            return ProgrammePlan.Row(exercise: row, load: r["n"]?.double, yours: progressText(r["yours"]))
         }
         foot = out.list(json["foot"], "foot") { f, _ in
             let word = try need(try object(f), "word")
             guard let tap = ProgressTap(json: f["tap"]) else { throw Missing("unknown tap") }
             return ProgrammePlan.Foot(say: progressText(f["say"]), word: word, tap: tap)
         }
+        last = json["last"].flatMap { try? ProgrammePlan.Link(json: $0) }
     }
 }
 

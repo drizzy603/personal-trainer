@@ -283,8 +283,8 @@ public struct ProgrammeDesk: Sendable {
             shut(keep: true)
             guard !same else { return [] }
             lift = Lift(key: key)
-            lift?.fields = kept.removeValue(forKey: key) ?? [:]
-            return fresh(.lift)
+            lift?.fields = kept[key] ?? [:]
+            return read(.lift)
         case .set(let i, let n):
             guard act == nil, let l = log?.lifts.first(where: { $0.i == i }), let s = l.sets.first(where: { $0.n == n + 1 }) ?? (n == l.sets.count ? l.sets.last : nil) else { return [] }
             hold(Self.rest, now)
@@ -548,7 +548,7 @@ public struct ProgrammeDesk: Sendable {
             case .lift:
                 // one that stood there with its numbers went by a change, and that has its own words and its Undo
                 let had = lift?.read != nil
-                lift = nil
+                shut(keep: false)
                 if had { return [] }
             case .choose: list = nil
             case .first: set = nil
@@ -562,7 +562,7 @@ public struct ProgrammeDesk: Sendable {
     private mutating func nothing(_ what: Reading) -> [Order] {
         switch what {
         case .plan where plan == nil, .log where log == nil: missing = true
-        case .lift where lift?.read == nil && lift != nil: lift = nil; return [.failed]
+        case .lift where lift?.read == nil && lift != nil: shut(keep: true); return [.failed]
         case .choose where list?.read == nil && list != nil: list = nil; return [.failed]
         case .first where set != nil: set = nil; return [.failed]
         default: break
@@ -605,10 +605,10 @@ public struct ProgrammeDesk: Sendable {
             if verb == "log.set" || verb == "log.lift", set != nil { set?.bad = bad; return [] }
             return [.say(words)]
         case .refused("stale", _, _):
-            lift = nil
+            shut(keep: false)
             set = nil
             list = nil
-            for r in [Reading.lift, .choose, .first] { reads[r] = nil }
+            for r in [Reading.choose, .first] { reads[r] = nil }
             return [.gone] + again()
         case .refused("off", _, _): return off()
         // the page has said why (no room), or the same finger came twice

@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-19"/>
+<meta name="build" content="20261229-20"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -14733,7 +14733,8 @@ function _pgPeak(W, key, name, c, now){
 function _pgRow(cr, c, slot, r, before){
   var key=slot.toLowerCase(), P=_wkPlan(r), o=_lgExercise(slot+'/'+r.name, r.name, r.isMain, P.reps, P.loads), top=_pgTop(r), up=top>0 && !_isDeloadWk(cr.weeks[c]) && _pgPeak(cr.weeks, key, r.name, c, top);
   o.id=slot+'/'+r.name; if(top>0) o.n=wDisp(top);
-  o.sub=[r.rec===null ? 'Added by you' : r.rec && (r.mainBy || !_progTagOnly(r)) ? 'Changed by you' : '', up ? _prLoadTxt(r.name, up.w)+' by week '+up.n : ''].filter(Boolean).join(', ')||undefined;
+  if(up) o.sub=_prLoadTxt(r.name, up.w)+' by week '+up.n;
+  if(r.rec===null) o.yours='Added by you'; else if(r.rec && (r.mainBy || !_progTagOnly(r))) o.yours='Changed by you';
   if(before && before.ss) o.joined=true;   // to the one over it, as on the Log
   return o;
 }
@@ -14758,11 +14759,16 @@ function _pgWork(cr){
   }), top=Math.max.apply(null, all.concat(0));
   return all.map(function(x){ return top>0 ? Math.round(x/top*100)/100 : 0; });
 }
+// The last workout of a day, to be read or put right: when it was, and how long it took or how many sets it has.
+function _pgLast(slot){
+  var s=_prevSameDay({type:slot, date:'9'}); if(!s) return undefined;
+  return {title:'Last workout', sub:_prgDate(s.date, true)+', '+_pgFigures(s, _sessTo(s).reduce(function(a, x){ return a+x.sets.length; }, 0))[0], tap:{page:'pg:log:'+s.id+':'+s.date}};
+}
 function _pgWeek(cr, c, slots, work){
   var w=cr.weeks[c], o={n:c+1, name:'Week '+(c+1), say:_lgBlock(w)||undefined, work:work};
   if(_isDeloadWk(w)) o.light=true;
   if(c<currentWeek-1) o.gone=true;
-  o.days=slots.map(function(t){ return _pgDay(cr, c, t); });
+  o.days=slots.map(function(t){ var d=_pgDay(cr, c, t); if(c===Math.min(cr.weeks.length, Math.max(1, currentWeek))-1) d.last=_pgLast(t); return d; });
   return o;
 }
 function _pgPlan(){

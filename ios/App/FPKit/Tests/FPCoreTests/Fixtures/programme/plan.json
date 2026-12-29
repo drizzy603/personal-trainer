@@ -256,7 +256,7 @@
        "unit": "lb",
        "sets": "3 sets of 10",
        "n": 100,
-       "sub": "Changed by you"
+       "yours": "Changed by you"
       }
      ],
      "foot": [
@@ -273,7 +273,14 @@
         "act": "reset:3/Push"
        }
       }
-     ]
+     ],
+     "last": {
+      "title": "Last workout",
+      "sub": "Tuesday, October 6, 7 sets",
+      "tap": {
+       "page": "pg:log:1791280800000:2026-10-06"
+      }
+     }
     },
     {
      "id": "Pull",
@@ -300,7 +307,7 @@
        "tag": "Main lift",
        "word": "Body weight",
        "sets": "3 sets of 8",
-       "sub": "Changed by you"
+       "yours": "Changed by you"
       },
       {
        "id": "Pull/Face Pull",
@@ -309,7 +316,7 @@
        "unit": "lb",
        "sets": "3 sets of 12",
        "n": 40,
-       "sub": "Added by you"
+       "yours": "Added by you"
       },
       {
        "id": "Pull/Reverse Fly",
@@ -389,7 +396,7 @@
        "unit": "lb",
        "sets": "3 sets of 10",
        "n": 72.5,
-       "sub": "Changed by you"
+       "yours": "Changed by you"
       }
      ],
      "foot": [
@@ -433,7 +440,7 @@
        "tag": "Main lift",
        "word": "Body weight",
        "sets": "3 sets of 8",
-       "sub": "Changed by you"
+       "yours": "Changed by you"
       },
       {
        "id": "Pull/Face Pull",
@@ -442,7 +449,7 @@
        "unit": "lb",
        "sets": "3 sets of 10",
        "n": 40,
-       "sub": "Added by you"
+       "yours": "Added by you"
       },
       {
        "id": "Pull/Reverse Fly",
@@ -522,7 +529,7 @@
        "unit": "lb",
        "sets": "3 sets of 10",
        "n": 100,
-       "sub": "Changed by you"
+       "yours": "Changed by you"
       }
      ],
      "foot": [
@@ -566,7 +573,7 @@
        "tag": "Main lift",
        "word": "Body weight",
        "sets": "3 sets of 8",
-       "sub": "Changed by you"
+       "yours": "Changed by you"
       },
       {
        "id": "Pull/Face Pull",
@@ -575,7 +582,7 @@
        "unit": "lb",
        "sets": "3 sets of 12",
        "n": 40,
-       "sub": "Added by you"
+       "yours": "Added by you"
       },
       {
        "id": "Pull/Reverse Fly",
@@ -655,7 +662,7 @@
        "unit": "lb",
        "sets": "3 sets of 10",
        "n": 100,
-       "sub": "Changed by you"
+       "yours": "Changed by you"
       }
      ],
      "foot": [
@@ -699,7 +706,7 @@
        "tag": "Main lift",
        "word": "Body weight",
        "sets": "3 sets of 8",
-       "sub": "Changed by you"
+       "yours": "Changed by you"
       },
       {
        "id": "Pull/Face Pull",
@@ -708,7 +715,7 @@
        "unit": "lb",
        "sets": "3 sets of 12",
        "n": 40,
-       "sub": "Added by you"
+       "yours": "Added by you"
       },
       {
        "id": "Pull/Reverse Fly",
@@ -788,7 +795,7 @@
        "unit": "lb",
        "sets": "3 sets of 10",
        "n": 100,
-       "sub": "Changed by you"
+       "yours": "Changed by you"
       }
      ],
      "foot": [
@@ -832,7 +839,7 @@
        "tag": "Main lift",
        "word": "Body weight",
        "sets": "3 sets of 8",
-       "sub": "Changed by you"
+       "yours": "Changed by you"
       },
       {
        "id": "Pull/Face Pull",
@@ -841,7 +848,7 @@
        "unit": "lb",
        "sets": "3 sets of 12",
        "n": 40,
-       "sub": "Added by you"
+       "yours": "Added by you"
       },
       {
        "id": "Pull/Reverse Fly",
@@ -921,7 +928,7 @@
        "unit": "lb",
        "sets": "3 sets of 10",
        "n": 72.5,
-       "sub": "Changed by you"
+       "yours": "Changed by you"
       }
      ],
      "foot": [
@@ -965,7 +972,7 @@
        "tag": "Main lift",
        "word": "Body weight",
        "sets": "3 sets of 8",
-       "sub": "Changed by you"
+       "yours": "Changed by you"
       },
       {
        "id": "Pull/Face Pull",
@@ -974,7 +981,7 @@
        "unit": "lb",
        "sets": "3 sets of 10",
        "n": 40,
-       "sub": "Added by you"
+       "yours": "Added by you"
       },
       {
        "id": "Pull/Reverse Fly",
@@ -1054,7 +1061,7 @@
        "unit": "lb",
        "sets": "3 sets of 10",
        "n": 100,
-       "sub": "Changed by you"
+       "yours": "Changed by you"
       }
      ],
      "foot": [
@@ -1098,7 +1105,7 @@
        "tag": "Main lift",
        "word": "Body weight",
        "sets": "3 sets of 8",
-       "sub": "Changed by you"
+       "yours": "Changed by you"
       },
       {
        "id": "Pull/Face Pull",
@@ -1107,7 +1114,7 @@
        "unit": "lb",
        "sets": "3 sets of 12",
        "n": 40,
-       "sub": "Added by you"
+       "yours": "Added by you"
       },
       {
        "id": "Pull/Reverse Fly",
@@ -1187,7 +1194,7 @@
        "unit": "lb",
        "sets": "3 sets of 10",
        "n": 100,
-       "sub": "Changed by you"
+       "yours": "Changed by you"
       }
      ],
      "foot": [
@@ -1231,7 +1238,7 @@
        "tag": "Main lift",
        "word": "Body weight",
        "sets": "3 sets of 8",
-       "sub": "Changed by you"
+       "yours": "Changed by you"
       },
       {
        "id": "Pull/Face Pull",
@@ -1240,7 +1247,7 @@
        "unit": "lb",
        "sets": "3 sets of 12",
        "n": 40,
-       "sub": "Added by you"
+       "yours": "Added by you"
       },
       {
        "id": "Pull/Reverse Fly",
@@ -1319,7 +1326,7 @@
        "unit": "lb",
        "sets": "3 sets of 10",
        "n": 100,
-       "sub": "Changed by you"
+       "yours": "Changed by you"
       }
      ],
      "foot": [
@@ -1363,7 +1370,7 @@
        "tag": "Main lift",
        "word": "Body weight",
        "sets": "3 sets of 8",
-       "sub": "Changed by you"
+       "yours": "Changed by you"
       },
       {
        "id": "Pull/Face Pull",
@@ -1372,7 +1379,7 @@
        "unit": "lb",
        "sets": "3 sets of 12",
        "n": 40,
-       "sub": "Added by you"
+       "yours": "Added by you"
       },
       {
        "id": "Pull/Reverse Fly",
@@ -1452,7 +1459,7 @@
        "unit": "lb",
        "sets": "3 sets of 10",
        "n": 72.5,
-       "sub": "Changed by you"
+       "yours": "Changed by you"
       }
      ],
      "foot": [
@@ -1496,7 +1503,7 @@
        "tag": "Main lift",
        "word": "Body weight",
        "sets": "3 sets of 8",
-       "sub": "Changed by you"
+       "yours": "Changed by you"
       },
       {
        "id": "Pull/Face Pull",
@@ -1505,7 +1512,7 @@
        "unit": "lb",
        "sets": "3 sets of 10",
        "n": 40,
-       "sub": "Added by you"
+       "yours": "Added by you"
       },
       {
        "id": "Pull/Reverse Fly",

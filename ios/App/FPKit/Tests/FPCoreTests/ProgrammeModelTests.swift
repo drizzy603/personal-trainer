@@ -79,6 +79,13 @@ final class ProgrammeModelTests: XCTestCase {
         XCTAssertEqual(days[0].rows.map { ProgrammePlan.key(3, $0) }, ["3/Push/Bench Press", "3/Push/Cable Fly", "3/Push/Triceps Pushdown", "3/Push/Overhead Press"])
         XCTAssertEqual(days[0].foot.map(\.tap), [.act("order:3/Push", value: nil), .act("reset:3/Push", value: nil)])
         XCTAssertEqual(days[1].foot.map(\.say), ["Barbell Curl was taken off by you.", nil])
+        XCTAssertEqual(days[0].rows.map(\.yours), [nil, nil, nil, "Changed by you"])
+        XCTAssertEqual(days[1].rows.map(\.yours), [nil, nil, "Changed by you", "Added by you", nil], "Pull Up was made the main lift")
+        XCTAssertEqual(days[0].rows.map(\.exercise.sub), ["225 lb by week 11", nil, nil, nil], "where it goes stands apart from whose it is")
+        XCTAssertEqual(days.map { $0.last?.title }, ["Last workout", nil, nil])
+        guard case .page(let key)? = days[0].last?.tap else { return XCTFail("the way to it") }
+        XCTAssertTrue(key.hasPrefix("pg:log:"), key)
+        XCTAssertEqual(p.weeks.filter { w in w.days.contains { $0.last != nil } }.map(\.n), [3], "in this week alone")
     }
 
     /// A day with nothing on it: what it could start with, and the Coach only where there is one.
@@ -259,9 +266,9 @@ enum ProgrammeOut {
 
     static func link(_ l: ProgrammePlan.Link) -> JSONValue { Out.object([("title", Out.s(l.title)), ("sub", Out.s(l.sub)), ("tap", Out.tap(l.tap))]) }
 
-    static func row(_ r: ProgressExercises.Row, load: Double? = nil) -> JSONValue {
+    static func row(_ r: ProgressExercises.Row, load: Double? = nil, yours: String? = nil) -> JSONValue {
         var o = W.listed(r).object ?? [:]
-        o.merge(Out.object([("id", Out.s(r.id)), ("title", Out.s(r.title)), ("tag", Out.s(r.tag)), ("joined", Out.yes(r.joined)), ("n", load.map { .number($0) })]).object ?? [:]) { $1 }
+        o.merge(Out.object([("id", Out.s(r.id)), ("title", Out.s(r.title)), ("tag", Out.s(r.tag)), ("joined", Out.yes(r.joined)), ("n", load.map { .number($0) }), ("yours", Out.s(yours))]).object ?? [:]) { $1 }
         return .object(o)
     }
 
@@ -270,7 +277,7 @@ enum ProgrammeOut {
             ("title", Out.s(p.title)), ("lead", Out.s(p.lead)), ("by", Out.s(p.by)), ("now", W.n(p.now)), ("day", Out.s(p.day)), ("today", Out.s(p.today)), ("unit", Out.s(p.unit)), ("note", Out.s(p.note)), ("round", p.round.map(link)),
             ("weeks", Out.list(p.weeks) { w in
                 Out.object([("n", W.n(w.n)), ("name", Out.s(w.name)), ("say", Out.s(w.say)), ("work", .number(w.work)), ("light", Out.yes(w.light)), ("gone", Out.yes(w.gone)), ("days", Out.list(w.days) { d in
-                    Out.object([("id", Out.s(d.id)), ("name", Out.s(d.name)), ("when", Out.s(d.when)), ("rows", Out.list(d.rows) { row($0.exercise, load: $0.load) }),
+                    Out.object([("id", Out.s(d.id)), ("name", Out.s(d.name)), ("when", Out.s(d.when)), ("rows", Out.list(d.rows) { row($0.exercise, load: $0.load, yours: $0.yours) }), ("last", d.last.map(link)),
                                 ("foot", Out.some(d.foot) { f in Out.object([("say", Out.s(f.say)), ("word", Out.s(f.word)), ("tap", Out.tap(f.tap))]) })])
                 })])
             }),

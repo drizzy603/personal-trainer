@@ -681,6 +681,42 @@ final class ProgrammeDeskTests: XCTestCase {
         XCTAssertEqual(id, "log.out:\(key)/0")
     }
 
+    /// What stands on the sheet over a page, its answer there or not.
+    func testWhatStandsOnTheSheet() throws {
+        try openLog()
+        XCTAssertFalse(desk.over)
+        _ = desk.press(.set(lift: 0, set: 0), now: now)
+        XCTAssertTrue(desk.over, "a set")
+        _ = desk.press(.close, now: now + 1)
+        XCTAssertFalse(desk.over)
+        after(2)
+        _ = desk.press(.tap(try XCTUnwrap(desk.log?.lifts.first?.menu.first).tap), now: now)
+        XCTAssertTrue(desk.over, "a list that is on its way")
+        _ = desk.press(.close, now: now + 1)
+        XCTAssertFalse(desk.over)
+        desk = Desk(place: .plan(week: nil, day: nil), seed: "s", logs: 7)
+        try open()
+        XCTAssertFalse(desk.over)
+        _ = desk.press(.lift(bench), now: now)
+        XCTAssertEqual(desk.over, Desk.liftOnSheet, "an exercise")
+    }
+
+    /// Its numbers are those of the last one: with other numbers there it would file what stands nowhere any more.
+    func testASetToBeAddedAfterAnotherLast() throws {
+        try openLog()
+        _ = desk.press(.set(lift: 0, set: 3), now: now)
+        let (_, source) = try asked(desk.again())
+        var o = try XCTUnwrap(FixtureFiles.json("programme/log.json").object), lifts = try XCTUnwrap(o["lifts"]?.array), first = try XCTUnwrap(lifts[0].object), sets = try XCTUnwrap(first["sets"]?.array)
+        var last = try XCTUnwrap(sets[2].object)
+        last["count"] = "6"
+        sets[2] = .object(last)
+        first["sets"] = .array(sets)
+        lifts[0] = .object(first)
+        o["lifts"] = .array(lifts)
+        _ = desk.answered(source, .ok(.object(["ok": true, "log": .object(o)])), now: now)
+        XCTAssertNil(desk.set)
+    }
+
     /// The set after the last is another one once a set has come or gone elsewhere.
     func testASetToBeAddedToAnotherCount() throws {
         try openLog()
@@ -887,6 +923,52 @@ final class ProgrammeDeskTests: XCTestCase {
         after(1)
         let (anew, _) = try asked(desk.press(.lift(bench), now: now))
         XCTAssertEqual(anew, .programmeRead(what: "lift", key: bench, fields: nil, text: nil))
+    }
+
+    /// A read that came to nothing costs nobody what they typed.
+    func testWhatWasTypedOutlivesAFailedRead() throws {
+        try open()
+        try lift(bench, "lift")
+        let (_, typed) = try asked(desk.type("195", .load))
+        _ = desk.answered(typed, try reply("lift", "lift-typed"), now: now)
+        XCTAssertEqual(desk.press(.dragged, now: now), [])
+        after(1)
+        let (_, lost) = try asked(desk.press(.lift(bench), now: now))
+        XCTAssertEqual(desk.answered(lost, .failed, now: now), [.failed])
+        XCTAssertNil(desk.lift)
+        after(1)
+        let (again, _) = try asked(desk.press(.lift(bench), now: now))
+        XCTAssertEqual(again, .programmeRead(what: "lift", key: bench, fields: ["load": "195"], text: nil))
+    }
+
+    /// One that went by a change and came back by its Undo stands as the programme has it.
+    func testWhatWasTypedGoesWithTheExercise() throws {
+        try open()
+        for gone in ["read", "press"] {
+            try lift(bench, "lift")
+            let (_, typed) = try asked(desk.type("195", .load))
+            _ = desk.answered(typed, try reply("lift", "lift-typed"), now: now)
+            _ = desk.press(.dragged, now: now)
+            after(1)
+            let (_, back) = try asked(desk.press(.lift(bench), now: now))
+            if gone == "read" {
+                XCTAssertEqual(desk.answered(back, .refused("stale", field: nil, words: nil), now: now), [.gone], gone)
+            } else {
+                _ = desk.answered(back, try reply("lift", "lift-typed"), now: now)
+                after(1)
+                let (_, saved) = try asked(desk.press(.save, now: now))
+                XCTAssertEqual(desk.answered(saved, .refused("stale", field: nil, words: nil), now: now).first, .gone, gone)
+            }
+            XCTAssertNil(desk.lift, gone)
+            after(1)
+            let (anew, source) = try asked(desk.press(.lift(bench), now: now))
+            XCTAssertEqual(anew, .programmeRead(what: "lift", key: bench, fields: nil, text: nil), gone)
+            _ = desk.answered(source, try reply("lift", "lift"), now: now)
+            after(1)
+            XCTAssertEqual(desk.press(.close, now: now), [], gone)
+            XCTAssertNil(desk.lift, gone)
+            after(1)
+        }
     }
 
     func testASaveEndsWhatWasTyped() throws {
