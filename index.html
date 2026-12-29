@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-7"/>
+<meta name="build" content="20261229-8"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -12387,6 +12387,31 @@ function _exLast(name){
   var l=_lastDone(name); if(!l) return '';
   return (l.top && l.top.w>0 ? fmtW(l.top.w) : _repsAlone(name, l.reps))+' last time';
 }
+// What is typed to find an exercise, best first: every word of it begins a word of the name, as it is written or by the usual
+// short names ("dumbbell lateral", "pullups"), then of what it works or is done with; the one that is meant ahead of its like. A
+// piece of a name or a muscle still finds it, as it always did. A lift logged under a name of its own is one row, under that name,
+// found by either.
+// A muscle alone brings what works it most: "chest" is no Chest Supported Row, "back" no squat.
+var _MUSCLE_SAID=[[/^(chest|pecs?)$/,'chest'],[/^triceps?$/,'triceps'],[/^(shoulders?|delts?)$/,'front side rear'],[/^biceps?$/,'biceps'],[/^lats$/,'lats'],[/^back$/,'lats back'],[/^traps$/,'traps'],[/^forearms?$/,'grip'],
+  [/^glutes?$/,'glutes'],[/^(hamstrings?|hams)$/,'hams'],[/^quads?$/,'quads'],[/^calves$/,'calves'],[/^(abs|core)$/,'abs'],[/^obliques?$/,'sides']];
+function _exFind(q, list){
+  var t=String(q||'').toLowerCase().trim(), cut=function(x){ return String(x||'').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean); }, raw=cut(t), key=cut(_libKey(t));
+  if(!t) return [];
+  var all=list||getAllExercises(), done=_exDone(), means=(_exLibEntry(t)||{}).name, muscle=((_MUSCLE_SAID.filter(function(m){ return m[0].test(t); })[0]||[])[1]||'').split(' ');
+  // each word typed takes a word of its own
+  var begins=function(want, words){ var left=words.slice(); return want.length>0 && want.every(function(w){
+    for(var i=0;i<left.length;i++) if(left[i].indexOf(w)===0){ left.splice(i, 1); return true; } return false; }); };
+  return all.map(function(e, i){
+    var own=_exAs(e, done), names=[]; [e.name].concat(own===e ? [] : own.name).forEach(function(n){ var short=cut(_libKey(n)); names.push(cut(n), short, short.map(function(w){ return w==='db' ? 'dumbbell' : w; })); });
+    var about=String(e.muscles||'').toLowerCase(), gear=String(e.equip||'').toLowerCase();
+    var works=_muscleShares(e), more=cut(about).concat(cut(gear), cut(e.cat), cut(Object.keys(works).join(' '))), by=function(want, x){ return names.some(function(n){ return begins(want, n.concat(x)); }); };
+    var most=Math.max.apply(null, muscle.map(function(m){ return works[m]||0; }));
+    var r=most>0 ? 1-most : by(raw, []) ? 1 : e.name===means ? 2 : by(key, []) ? 3 : e.name.toLowerCase().indexOf(t)>=0 || own.name.toLowerCase().indexOf(t)>=0 ? 4 : by(raw, more) || by(key, more) ? 5 : about.indexOf(t)>=0 || gear.indexOf(t)>=0 ? 6 : 7;
+    return {e:own, i:i, r:r===1 && e.name===means ? 0 : r};
+  }).filter(function(x){ return x.r<7; }).sort(function(a, b){ return a.r-b.r || a.i-b.i; }).map(function(x){ return x.e; });
+}
+// What stands on a day, by the names it has there and by the library's.
+function _exHave(names){ var o={}; names.forEach(function(n){ var e=_exLibEntry(n); o[n]=1; if(e) o[e.name]=1; }); return o; }
 // Another one for a day: the library's of the day's group (its lifts say which, else its slot), none it has under any name,
 // what was done before in front, then the well known. The library files most curls and pushdowns under Pull and Push: a lift whose
 // first muscle is one of the arm's is one for the arms, too.
@@ -14171,8 +14196,8 @@ function _paintBuildDay(){
   }).join('');
   var picker='';
   if(_bdAdding){
-    var q=_bdQuery.trim().toLowerCase(), have={}; _bdRows.forEach(function(r){ have[r.name]=1; });
-    var hits=!q ? _exForDay(_bdSlot, Object.keys(have), 12) : getAllExercises().filter(function(e){ return !have[e.name] && (e.name.toLowerCase().indexOf(q)>=0 || String(e.muscles||'').toLowerCase().indexOf(q)>=0); }).slice(0,12);
+    var q=_bdQuery.trim().toLowerCase(), have=_exHave(_bdRows.map(function(r){ return r.name; }));
+    var hits=!q ? _exForDay(_bdSlot, Object.keys(have), 12) : _exFind(q).filter(function(e){ return !have[e.name]; }).slice(0,12);
     picker='<div class="kt-bd-pick"><input id="bdSearch" type="search" placeholder="Search the library" aria-label="Search the exercise library" value="'+_esc(_bdQuery)+'" oninput="_bdQuery=this.value;_paintBuildDay();var s=document.getElementById(\'bdSearch\');if(s){s.focus();s.setSelectionRange(s.value.length,s.value.length);}"/>'+
       hits.map(function(e){ return '<button type="button" class="kt-bd-hit" data-n="'+_esc(e.name)+'" onclick="_bdAdd(this.dataset.n)">'+_esc(e.name)+'<span>'+_esc((!q && _exLast(e.name)) || e.cat||'')+'</span></button>'; }).join('')+
       (hits.length?'':'<div class="kt-bd-none">No match in the library.</div>')+'</div>';
@@ -14489,8 +14514,8 @@ function _paintRoutines(){
       if(ord) body+='<div class="kt-rt-coach">You changed the order \u00b7 <button type="button" class="kt-rt-link" onclick="_rtOrderBack(\''+d.slot+'\')">Put it back</button></div>';
       if(roIn.length) body+='<div class="kt-rt-coach">'+_rtRemovedTxt(roIn.length, starter)+' · <button type="button" class="kt-rt-link" onclick="_rtRestoreRemoved(\''+d.slot+'\')">Restore</button></div>';
       if(_rtAdd===d.slot){
-        var q=_rtQuery.trim().toLowerCase(), have={}; rows.forEach(function(r){ have[r.name]=1; });
-        var hits=!q ? _exForDay(d.slot, Object.keys(have)) : getAllExercises().filter(function(e){ return !have[e.name] && (e.name.toLowerCase().indexOf(q)>=0 || String(e.muscles||'').toLowerCase().indexOf(q)>=0); }).slice(0,10);
+        var q=_rtQuery.trim().toLowerCase(), have=_exHave(rows.map(function(r){ return r.name; }));
+        var hits=!q ? _exForDay(d.slot, Object.keys(have)) : _exFind(q).filter(function(e){ return !have[e.name]; }).slice(0,10);
         body+='<div class="kt-bd-pick"><input id="rtSearch" type="search" placeholder="Search the library" aria-label="Search the exercise library" value="'+_esc(_rtQuery)+'" oninput="_rtQuery=this.value;_paintRoutines();var s=document.getElementById(\'rtSearch\');if(s){s.focus();s.setSelectionRange(s.value.length,s.value.length);}"/>'+
           hits.map(function(e){ return '<button type="button" class="kt-bd-hit" data-s="'+d.slot+'" data-n="'+_esc(e.name)+'" onclick="_rtAddPick(this.dataset.s,this.dataset.n)">'+_esc(e.name)+'<span>'+_esc((!q && _exLast(e.name)) || e.cat||'')+'</span></button>'; }).join('')+'</div>';
       } else {
@@ -14675,9 +14700,9 @@ function _rtEditHTML(cr, c){
   var pv=_rtPreview(cr, e);
   var picker='';
   if(e.picking){
-    var q=String(e.q||'').trim().toLowerCase(), have={}; (cr.weeks[c][key]||[]).forEach(function(x){ have[x.name]=1; });
+    var q=String(e.q||'').trim().toLowerCase(), have=_exHave((cr.weeks[c][key]||[]).map(function(x){ return x.name; }));
     var like=q ? [] : _exAlike(e.name, Object.keys(have));
-    var hits=like.length ? like : getAllExercises().filter(function(x){ return !have[x.name] && (!q || x.name.toLowerCase().indexOf(q)>=0 || String(x.muscles||'').toLowerCase().indexOf(q)>=0); }).slice(0,10);
+    var hits=like.length ? like : (q ? _exFind(q) : getAllExercises()).filter(function(x){ return !have[x.name]; }).slice(0,10);
     picker='<div class="kt-bd-pick"><input id="rtSwapSearch" type="search" placeholder="Swap for…" aria-label="Search the library for a swap" value="'+_esc(e.q||'')+'" oninput="_rtEdit.q=this.value;_paintRoutines();var s=document.getElementById(\'rtSwapSearch\');if(s){s.focus();s.setSelectionRange(s.value.length,s.value.length);}"/>'+(like.length ? '<div class="kt-rt-lbl" style="text-transform:uppercase;">Works the same muscles</div>' : '')+
       hits.map(function(x){ return '<button type="button" class="kt-bd-hit" data-n="'+_esc(x.name)+'" onclick="_rtSwapPick(this.dataset.n)">'+_esc(x.name)+'<span>'+_esc((like.length && _exLast(x.name)) || x.cat||'')+'</span></button>'; }).join('')+'</div>';
   }
@@ -15387,11 +15412,6 @@ function _buildExPickerItems(q){
   var all=getAllExercises();
   var byName={}; all.forEach(function(e){ byName[e.name]=e; });
   var catOk=function(e){ return _rExPickCat==='All' || (e && e.cat===_rExPickCat); };
-  var hit=function(e){
-    if(!e) return false;
-    if(!qLow) return true;
-    return e.name.toLowerCase().indexOf(qLow)>=0 || String(e.muscles||'').toLowerCase().indexOf(qLow)>=0 || String(e.equip||'').toLowerCase().indexOf(qLow)>=0;
-  };
   var sec=function(t){ return '<div style="font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--muted);text-transform:uppercase;padding:6px 8px;">'+_esc(t)+'</div>'; };
   function item(e, said){   // said===true: what it was last done with, too (the short lists)
     var name=e.name, last=said===true && _exLast(name), isCur=(_rExPickMode==='swap' && name===_rExEditName), here=name===_rExEditName || _runnerNameTaken(name, runnerExEditIdx);
@@ -15419,8 +15439,8 @@ function _buildExPickerItems(q){
     if(dayNames.length){ html+=sec(/\bday\b/i.test(dLbl) ? dLbl : dLbl+' day'); html+=dayNames.map(function(n){ return item(byName[n]); }).join(''); }
     if(html) html+='<div style="height:1px;background:var(--border);margin:8px 0;"></div>';
   }
-  var rest=all.filter(function(e){ return catOk(e) && hit(e); });
-  rest.sort(function(a,b){ return a.name.localeCompare(b.name); });
+  var rest=all.filter(catOk).sort(function(a,b){ return a.name.localeCompare(b.name); });
+  if(qLow) rest=_exFind(qLow, rest);
   if(rest.length){ if(!qLow) html+=sec((_rExPickCat==='All'?'All':_rExPickCat)+' \u00b7 '+rest.length); html+=rest.map(item).join(''); }
   var exact=q&&all.some(function(e){ return e.name.toLowerCase()===qLow; });
   if(qLow && !exact){
@@ -29066,11 +29086,8 @@ function _repsWords(a){ return a.every(function(r){ return r===a[0]; }) ? String
 function _renderExLibList(){
   var q=_libSearch.trim().toLowerCase();
   var all=getAllExercises();
-  var filtered=all.filter(function(ex){
-    var catMatch=_libFilter==='All'||ex.cat===_libFilter;
-    var searchMatch=!q||ex.name.toLowerCase().indexOf(q)>-1||ex.muscles.toLowerCase().indexOf(q)>-1;
-    return catMatch&&searchMatch;
-  });
+  var filtered=all.filter(function(ex){ return _libFilter==='All'||ex.cat===_libFilter; });
+  if(q) filtered=_exFind(q, filtered);
   if(!filtered.length)return '<div style="padding:40px;text-align:center;color:var(--muted);font-size:14px;">No exercises found</div>';
   // MAIN tags carry over from the current week's programme (screen 12·I).
   var mains={};
