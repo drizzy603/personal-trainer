@@ -68,6 +68,18 @@ serial('B: Routines, an empty day, the open workout and the library page all fin
   await p.evaluate(() => { closeBuildDay(); openExLib(); _libSearch = 'dumbbell lateral raise'; _libFilter = 'All'; }); const lib = await p.evaluate(() => [/DB Lateral Raise/, /Barbell Back Squat/].map((r) => r.test(_renderExLibList()))); eq(lib, [true, false], 'the library page');
 }));
 
+serial('A: a fly from high to low is not the one from low to high', () => using({ seed: plan(FOUR, { seed: { kt_sessions: J([session(-2, { 'High-to-Low Cable Fly': [[30, 12]] }), session(-5, { 'Low-to-High Cable Fly': [[25, 12]] })]) } }) }, async (app, p) => {
+  eq([(await find(p, 'low-to-high', 1)), (await find(p, 'low to high cable fly', 1))], [['Low-to-High Cable Fly'], ['Low-to-High Cable Fly']], 'found by its name, though the other was done since');
+  const tips = await p.evaluate(() => [_exLibNear('High-to-Low Cable Fly').tips[0], _exLibEntry('Low-to-High Cable Fly').tips[0]].map((t) => /lowest setting/.test(t))); eq(tips, [false, true], 'nor does it tell to set the pulleys at the bottom');
+}));
+
+serial('B: a day with a paused bench press can still be given the bench press', () => using({ native: true, seed: plan([lift('Paused Bench Press', 3, 5, 165, { isMain: true }), lift('Cable Fly', 3, 12, 30)], { seed: { kt_sessions: J([session(-2, { 'Paused Bench Press': [[165, 5]] })]) } }) }, async (app, p) => {
+  await p.evaluate(() => { switchTab('settings'); openRoutines('Push'); }); const C = '#rt-card-Push '; await p.click(C + '.kt-rt-add'); await p.type('#rtSearch', 'barbell bench press'); eq((await hits(p, C + '.kt-bd-hit'))[0], 'Barbell Bench Press', 'Routines, add');
+  await p.evaluate(() => { _rtAdd = null; _rtOpenEdit('Push', 'Cable Fly'); }); await p.click('button:text-is("Change exercise \u203a")'); await p.type('#rtSwapSearch', 'bench press'); assert((await hits(p, '#rtSheet .kt-bd-hit')).includes('Barbell Bench Press'), 'Routines, swap');
+  await p.evaluate(() => { closeRoutines(); openExLib(); _libSearch = 'bench press'; _libFilter = 'All'; }); eq(await p.evaluate(() => [/Barbell Bench Press/, /Paused Bench Press/].map((r) => r.test(_renderExLibList()))), [true, false], 'the library page'); await p.evaluate(() => { closeExLib(); switchTab('log'); }); await app.start(); await app.pill(1); await app.edit(); await p.click('#runner-ex-edit-sheet [onclick*="_openRunnerExPicker()"]');
+  await p.fill('#runner-ex-picker-q', 'barbell bench press'); eq((await hits(p, '#runner-ex-picker-list button[data-n]'))[0], 'Barbell Bench Press', 'the open workout');
+}));
+
 serial('B: the open workout finds it too, and a day is not offered what it has', () => using({ native: true, seed: MINE }, async (app, p) => {
   const L = '#runner-ex-picker-list button[data-n]'; await app.start(); await app.pill(2); await app.edit(); await p.click('#runner-ex-edit-sheet [onclick*="_openRunnerExPicker()"]');
   await p.fill('#runner-ex-picker-q', 'dumbbell shoulder press'); eq((await hits(p, L)).slice(0, 2), ['Seated DB Shoulder Press', 'Single-Arm DB Shoulder Press'], 'best first'); await p.fill('#runner-ex-picker-q', 'row'); eq((await hits(p, L))[0], 'Barbell Row', 'row'); await p.fill('#runner-ex-picker-q', 'dumbbell'); eq((await hits(p, L)).slice(0, 2), ['Seated DB Shoulder Press', 'Single-Arm DB Shoulder Press'], 'instead of a shoulder press, whatever the alphabet says'); await p.fill('#runner-ex-picker-q', 'hamstrings'); eq((await hits(p, L)).slice(0, 4), ['Conventional Deadlift', 'Glute Ham Raise', 'Good Morning', 'Lying Leg Curl'], 'what works them most, not by the alphabet alone');

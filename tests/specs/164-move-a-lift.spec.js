@@ -114,6 +114,34 @@ serial('C: 4000 random moves', () => using({ seed: plan(day(PUSH)) }, async (app
   assert(!bad.length, J(bad));
 }));
 
+// Whatever was moved, added, taken off and put back, in any order: Reset gives the coach's day, and so do the three ways back one after the
+// other. A lift of the owner's in front of one that was taken off had it come back in the wrong place, with nothing left to tap (29 Dec 2026).
+serial('C: a thousand walks through a day end where they began', () => using({ seed: plan(day(PUSH)) }, async (app, p) => {
+  const seed = Number(process.env.FP164_SEED) || 20261229, bad = await p.evaluate((seed) => {
+    let s = seed; const rnd = (n) => { s = (s * 48271) % 2147483647; return s % n; }, out = [], row = (n) => ({ name: n, sets: 3, reps: 10, rpe: 8, weight: 50 });
+    for (let t = 0; t < 1000 && out.length < 4; t++) {
+      const n = 3 + rnd(4), base = 'ABCDEF'.slice(0, n).split('').map(row); if (rnd(3) === 0) base[rnd(n - 1)].ss = true; base[0].isMain = true;
+      const was = JSON.stringify(base.map((r) => [r.name, !!r.ss, !!r.isMain])), cr = { weeks: [{ push: JSON.parse(JSON.stringify(base)) }] }, w = cr.weeks[0], walk = [], own = 'UVWXYZ'.split('');
+      for (let k = 0; k < 2 + rnd(7); k++) {
+        const L = w.push, x = L.length ? L[rnd(L.length)].name : '', op = rnd(6);
+        if (op < 2 && L.length > 1) { const to = rnd(L.length); walk.push('move ' + x + ' to ' + to); _progMove(cr, 'push', x, to, 0); }
+        else if (op === 2 && L.length > 1) { walk.push('off ' + x); _progRemove(cr, 'push', x, 0); }
+        else if (op === 3 && own.length) { const a = own.shift(), after = rnd(2) ? x : null; walk.push('add ' + a + ' after ' + after); _progAdd(cr, 'push', row(a), 0, after); }
+        else if (op === 4) { const o = _progOut(w, 'push'); if (o.length) { const b = o[rnd(o.length)].row.name; walk.push('back ' + b); _progRestoreOut(cr, 'push', (e) => e.row.name === b, 0); } }
+        else if (op === 5) { walk.push('order'); _progOrdBack(cr, 'push', 0); }
+        _progSsRec(cr);   // as every change goes through _commitRoutine
+      }
+      const say = (c) => JSON.stringify(c.weeks[0].push.map((r) => [r.name, !!r.ss, !!r.isMain])), left = (c) => !!(c.weeks[0].ord || c.weeks[0].recOut);
+      const A = JSON.parse(JSON.stringify(cr)), B = JSON.parse(JSON.stringify(cr)); _progResetSlot(A, 'push', 0);
+      if (say(A) !== was || left(A)) out.push([t, 'reset', was, walk.join(', '), say(A), left(A)]);
+      const first = rnd(2); if (first) _progOrdBack(B, 'push', 0); _progRestoreOut(B, 'push', () => true, 0); if (!first) _progOrdBack(B, 'push', 0); B.weeks[0].push.filter((r) => r.rec === null).forEach((r) => _progRemove(B, 'push', r.name, 0));
+      const names = B.weeks[0].push.map((r) => r.name).join(''), want = base.map((r) => r.name).join(''); if (names !== want) out.push([t, first ? 'order, then back' : 'back, then order', want, walk.join(', '), names]);
+    }
+    return out;
+  }, seed);
+  assert(!bad.length, 'seed ' + seed + ':\n  ' + bad.map((b) => b.join(' | ')).join('\n  '));
+}));
+
 serial('D: Routines: its place, a step at a time, saved with the rest, with an Undo and a way back', () => using({ native: true, seed: plan(day(PUSH)) }, async (app, p) => {
   const S = '#rtSheet ', place = () => app.raw(S + '.kt-rt-step.place .kt-rt-step-v'), names = () => p.$$eval('#rt-card-Push .kt-rt-open', (a) => a.map((e) => e.dataset.n));
   const raw = () => p.evaluate(() => localStorage.getItem('kt_routine')), was = await raw();

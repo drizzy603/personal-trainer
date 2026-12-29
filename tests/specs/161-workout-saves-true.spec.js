@@ -79,7 +79,7 @@ serial('B: a hold whose target is written in minutes is set and filed in seconds
   await app.log(1); assert(/^Set 1 logged \u00b7 BW \u00d7 60 s/.test(await app.toast()), 'the message: ' + await app.toast());
   await app.skipRest(); await app.pill(2); await app.card(); eq(await num(), '90', 'a minute and a half');
   await app.card(); await app.pill(3); await app.card(); eq(await num(), '60', 'the first of two'); await app.log(1); await app.skipRest(); eq(await num(), '45', 'the second');
-  const T = { '1 min': 60, '1min': 60, "1'": 60, "1'30\"": 90, '1 min 30': 90, '1 min 30 s': 90, '1 minute and 15 sec': 75, '1-2 min': 60, '1 to 2 min': 60, '1.5 min': 90, '2 minutes': 120, '1:30': 90, '0:45': 45, '1 min 2 sets': 60, '1 min x 2': 60, '45s': 45, '45': 45, '30-45': 30, '30-45 s': 30, '20 sec each side': 20, '45\u201d': 45, Max: 0, '': 0 };
+  const T = { '1 min': 60, '1min': 60, "1'": 60, "1'30\"": 90, '1 min 30': 90, '1 min 30 s': 90, '1 minute and 15 sec': 75, '1-2 min': 60, '1 to 2 min': 60, '1.5 min': 90, '2 minutes': 120, '1:30': 90, '0:45': 45, '1 min 2 sets': 60, '1 min x 2': 60, '45s': 45, '45': 45, '30-45': 30, '30-45 s': 30, '20 sec each side': 20, '45\u201d': 45, "45''": 45, '45\u2019\u2019': 45, '45\u2032\u2032': 45, "1'30''": 90, Max: 0, '': 0 };
   eq(await p.evaluate((k) => k.map((t) => _tgtNum('Plank', t)), Object.keys(T)), Object.values(T), 'the ways it is written: ' + Object.keys(T).join(', '));
   eq(await p.evaluate(() => [_tgtNum('Plank', 45), _tgtNum('Bench Press', '8-10'), _tgtNum('Bench Press', '1:30'), _tgtNum('Bench Press', 8), _tgtNum('Bench Press', 'AMRAP'), _tgtNum("Farmer's Carry", '1 min')]), [45, 8, 1, 8, 0, 1], 'a number, and what is no hold, as before');
 }));
