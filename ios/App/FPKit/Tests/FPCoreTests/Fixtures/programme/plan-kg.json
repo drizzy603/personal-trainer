@@ -43,8 +43,7 @@
        "num": "13.5",
        "unit": "kg",
        "sets": "3 sets of 10",
-       "n": 13.5,
-       "joined": true
+       "n": 13.5
       },
       {
        "id": "Push/Triceps Pushdown",
@@ -52,7 +51,8 @@
        "num": "22.5",
        "unit": "kg",
        "sets": "3 sets of 10",
-       "n": 22.5
+       "n": 22.5,
+       "joined": true
       }
      ]
     },
@@ -144,8 +144,7 @@
        "num": "13.5",
        "unit": "kg",
        "sets": "3 sets of 10",
-       "n": 13.5,
-       "joined": true
+       "n": 13.5
       },
       {
        "id": "Push/Triceps Pushdown",
@@ -153,7 +152,8 @@
        "num": "22.5",
        "unit": "kg",
        "sets": "3 sets of 10",
-       "n": 22.5
+       "n": 22.5,
+       "joined": true
       }
      ]
     },
@@ -245,8 +245,7 @@
        "num": "13.5",
        "unit": "kg",
        "sets": "3 sets of 10",
-       "n": 13.5,
-       "joined": true
+       "n": 13.5
       },
       {
        "id": "Push/Triceps Pushdown",
@@ -254,7 +253,8 @@
        "num": "22.5",
        "unit": "kg",
        "sets": "3 sets of 10",
-       "n": 22.5
+       "n": 22.5,
+       "joined": true
       }
      ]
     },
@@ -345,8 +345,7 @@
        "num": "13.5",
        "unit": "kg",
        "sets": "3 sets of 10",
-       "n": 13.5,
-       "joined": true
+       "n": 13.5
       },
       {
        "id": "Push/Triceps Pushdown",
@@ -354,7 +353,8 @@
        "num": "22.5",
        "unit": "kg",
        "sets": "3 sets of 10",
-       "n": 22.5
+       "n": 22.5,
+       "joined": true
       }
      ]
     },
@@ -445,8 +445,7 @@
        "num": "13.5",
        "unit": "kg",
        "sets": "3 sets of 10",
-       "n": 13.5,
-       "joined": true
+       "n": 13.5
       },
       {
        "id": "Push/Triceps Pushdown",
@@ -454,7 +453,8 @@
        "num": "22.5",
        "unit": "kg",
        "sets": "3 sets of 10",
-       "n": 22.5
+       "n": 22.5,
+       "joined": true
       }
      ]
     },
@@ -545,8 +545,7 @@
        "num": "13.5",
        "unit": "kg",
        "sets": "3 sets of 10",
-       "n": 13.5,
-       "joined": true
+       "n": 13.5
       },
       {
        "id": "Push/Triceps Pushdown",
@@ -554,7 +553,8 @@
        "num": "22.5",
        "unit": "kg",
        "sets": "3 sets of 10",
-       "n": 22.5
+       "n": 22.5,
+       "joined": true
       }
      ]
     },
@@ -645,8 +645,7 @@
        "num": "13.5",
        "unit": "kg",
        "sets": "3 sets of 10",
-       "n": 13.5,
-       "joined": true
+       "n": 13.5
       },
       {
        "id": "Push/Triceps Pushdown",
@@ -654,7 +653,8 @@
        "num": "22.5",
        "unit": "kg",
        "sets": "3 sets of 10",
-       "n": 22.5
+       "n": 22.5,
+       "joined": true
       }
      ]
     },
@@ -745,8 +745,7 @@
        "num": "13.5",
        "unit": "kg",
        "sets": "3 sets of 10",
-       "n": 13.5,
-       "joined": true
+       "n": 13.5
       },
       {
        "id": "Push/Triceps Pushdown",
@@ -754,7 +753,8 @@
        "num": "22.5",
        "unit": "kg",
        "sets": "3 sets of 10",
-       "n": 22.5
+       "n": 22.5,
+       "joined": true
       }
      ]
     },
@@ -845,8 +845,7 @@
        "num": "13.5",
        "unit": "kg",
        "sets": "3 sets of 10",
-       "n": 13.5,
-       "joined": true
+       "n": 13.5
       },
       {
        "id": "Push/Triceps Pushdown",
@@ -854,7 +853,8 @@
        "num": "22.5",
        "unit": "kg",
        "sets": "3 sets of 10",
-       "n": 22.5
+       "n": 22.5,
+       "joined": true
       }
      ]
     },
@@ -945,8 +945,7 @@
        "num": "13.5",
        "unit": "kg",
        "sets": "3 sets of 10",
-       "n": 13.5,
-       "joined": true
+       "n": 13.5
       },
       {
        "id": "Push/Triceps Pushdown",
@@ -954,7 +953,8 @@
        "num": "22.5",
        "unit": "kg",
        "sets": "3 sets of 10",
-       "n": 22.5
+       "n": 22.5,
+       "joined": true
       }
      ]
     },
@@ -1044,8 +1044,7 @@
        "num": "13.5",
        "unit": "kg",
        "sets": "3 sets of 10",
-       "n": 13.5,
-       "joined": true
+       "n": 13.5
       },
       {
        "id": "Push/Triceps Pushdown",
@@ -1053,7 +1052,8 @@
        "num": "22.5",
        "unit": "kg",
        "sets": "3 sets of 10",
-       "n": 22.5
+       "n": 22.5,
+       "joined": true
       }
      ]
     },
@@ -1144,8 +1144,7 @@
        "num": "13.5",
        "unit": "kg",
        "sets": "3 sets of 10",
-       "n": 13.5,
-       "joined": true
+       "n": 13.5
       },
       {
        "id": "Push/Triceps Pushdown",
@@ -1153,7 +1152,8 @@
        "num": "22.5",
        "unit": "kg",
        "sets": "3 sets of 10",
-       "n": 22.5
+       "n": 22.5,
+       "joined": true
       }
      ]
     },

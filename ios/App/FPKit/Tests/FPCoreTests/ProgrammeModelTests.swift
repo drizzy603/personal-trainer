@@ -75,7 +75,7 @@ final class ProgrammeModelTests: XCTestCase {
         let p = try plan(), days = try XCTUnwrap(p.week(3)).days
         XCTAssertEqual(days[0].rows.map(\.load), [185, 30, 50, 100])
         XCTAssertEqual(days[1].rows.map(\.load), [135, nil, nil, 40, 20], "nothing to load, nothing to draw")
-        XCTAssertEqual(days[0].rows.map(\.exercise.joined), [false, true, false, false])
+        XCTAssertEqual(days[0].rows.map(\.exercise.joined), [false, false, true, false], "Triceps Pushdown to the one over it, as on the Log")
         XCTAssertEqual(days[0].rows.map { ProgrammePlan.key(3, $0) }, ["3/Push/Bench Press", "3/Push/Cable Fly", "3/Push/Triceps Pushdown", "3/Push/Overhead Press"])
         XCTAssertEqual(days[0].foot.map(\.tap), [.act("order:3/Push", value: nil), .act("reset:3/Push", value: nil)])
         XCTAssertEqual(days[1].foot.map(\.say), ["Barbell Curl was taken off by you.", nil])

@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-18"/>
+<meta name="build" content="20261229-19"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -14730,15 +14730,15 @@ function _pgPeak(W, key, name, c, now){
   var best=null; W.forEach(function(w, i){ var r=i>c && !_isDeloadWk(w) && _progRow(w, key, name), x=r ? _pgTop(r) : 0; if(wDisp(x)>wDisp(best ? best.w : now)) best={w:x, n:i+1}; });
   return best;
 }
-function _pgRow(cr, c, slot, r, next){
+function _pgRow(cr, c, slot, r, before){
   var key=slot.toLowerCase(), P=_wkPlan(r), o=_lgExercise(slot+'/'+r.name, r.name, r.isMain, P.reps, P.loads), top=_pgTop(r), up=top>0 && !_isDeloadWk(cr.weeks[c]) && _pgPeak(cr.weeks, key, r.name, c, top);
   o.id=slot+'/'+r.name; if(top>0) o.n=wDisp(top);
   o.sub=[r.rec===null ? 'Added by you' : r.rec && (r.mainBy || !_progTagOnly(r)) ? 'Changed by you' : '', up ? _prLoadTxt(r.name, up.w)+' by week '+up.n : ''].filter(Boolean).join(', ')||undefined;
-  if(r.ss && next) o.joined=true;
+  if(before && before.ss) o.joined=true;   // to the one over it, as on the Log
   return o;
 }
 function _pgDay(cr, c, slot){
-  var key=slot.toLowerCase(), w=cr.weeks[c], rows=(w[key]||[]).filter(function(r){ return r && r.name; }), at=(c+1)+'/'+slot, d={id:slot, name:_dayLabel(slot), when:_pgWhen(slot, c+1), rows:rows.map(function(r, i){ return _pgRow(cr, c, slot, r, rows[i+1]); })};
+  var key=slot.toLowerCase(), w=cr.weeks[c], rows=(w[key]||[]).filter(function(r){ return r && r.name; }), at=(c+1)+'/'+slot, d={id:slot, name:_dayLabel(slot), when:_pgWhen(slot, c+1), rows:rows.map(function(r, i){ return _pgRow(cr, c, slot, r, rows[i-1]); })};
   if(c<currentWeek-1) return d;
   var out=_progOut(w, key), mine=out.length || rows.some(function(r){ return r.rec!==undefined; }), foot=out.map(function(e){ return {say:e.row.name+' was taken off by you.', word:'Put it back', tap:{act:'back:'+at+'/'+e.row.name}}; });
   if(w.ord && w.ord[key]) foot.push({say:'You changed the order.', word:'Put it back', tap:{act:'order:'+at}});
