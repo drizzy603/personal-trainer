@@ -106,6 +106,15 @@ serial('B: the picture of its weeks: under a finger, over it, below it', () => u
   await p.evaluate(() => getCustomRoutine().weeks.forEach((w) => w.push.forEach((r) => { r.weight = 0; }))); o = await read(p, '3/Push/Bench Press'); eq([at(o, [3]), c(o)], [['Week 3, 4 sets of 6'], [undefined, undefined, 'You choose the weight as you train.']], 'with no weight in any week');
 }));
 
+serial('B: the picture of its weeks in a plan of another shape', () => using({ seed: seed() }, async (app, p) => {
+  const c = async (key) => { const o = await read(p, key); return [o.ends, o.foot]; };
+  await p.evaluate(() => getCustomRoutine().weeks.forEach((w, i) => { const r = (n) => w.push.find((x) => x.name === n); r('Triceps Pushdown').weight = i ? 45 : 50; if (i === 7) w.push = w.push.filter((x) => x.name !== 'Cable Fly'); }));
+  eq(await c('3/Push/Triceps Pushdown'), [['The highest is 50 lb in week 1'], 'Weeks 4, 8 and 12 are lighter.'], 'the first week alone was heavier: it does not stay there');
+  eq(await c('3/Push/Cable Fly'), [['It stays at 30 lb'], 'Weeks 4 and 12 are lighter.'], 'not on the day in one of the lighter weeks');
+  await p.evaluate(() => getCustomRoutine().weeks.forEach((w, i) => { if (i !== 3) w.bName = 'BASE'; })); eq((await c('3/Push/Overhead Press'))[1], 'Week 4 is lighter.', 'one lighter week');
+  await p.evaluate(() => getCustomRoutine().weeks.forEach((w) => { w.bName = 'BASE'; })); eq((await c('3/Push/Cable Fly'))[1], undefined, 'and none');
+}));
+
 const choose = (p, key, text) => p.evaluate(([k, t]) => _pgChoose(k, t), [key, text || '']);
 serial('C: another exercise: what fits and what was done, else what is found', () => using({ seed: seed() }, async (app, p) => {
   let o = await choose(p, 'swap:3/Push/Overhead Press'); eq([o.title, o.by.join(' '), o.lists.map((l) => l.title)], ['Instead of Overhead Press', 'Chest Back Shoulders Legs Arms Core', ['Works the same muscles', 'You have done']], 'instead of one');
