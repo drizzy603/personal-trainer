@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-31"/>
+<meta name="build" content="20261229-32"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -14870,16 +14870,16 @@ function _pgDay(cr, c, slot){
 }
 // How heavy each week of a day is beside its first, for the bars over the programme: from one working week to the next the
 // average step of the exercises that stand in both, so that one that comes, goes or takes another's place makes no jump of its
-// own. A day with nothing on it goes by all of them. A lighter week says nothing.
+// own. A day with nothing on it, or nothing with a weight, goes by all of them. A lighter week says nothing.
 function _pgHeavy(cr, slots){
   var out={}, all=slots.map(function(t){ return t.toLowerCase(); });
   slots.forEach(function(t){
     var lv=1, last=null, own=[t.toLowerCase()];
     out[t]=cr.weeks.map(function(w){
       if(_isDeloadWk(w)) return null;
-      var by=[]; if(last) ((w[own[0]]||[]).length ? own : all).forEach(function(k){ (w[k]||[]).forEach(function(r){
+      var by=[]; if(last) [own, all].some(function(l){ l.forEach(function(k){ (w[k]||[]).forEach(function(r){
         var b=r && r.name && _progRow(last, k, r.name), x=_rowTop(b), y=b ? _rowTop(r) : 0; if(x>0 && y>0) by.push(y/x);
-      }); });
+      }); }); return by.length; });
       if(by.length) lv*=by.reduce(function(a, x){ return a+x; }, 0)/by.length;
       last=w; return Math.round(lv*1000)/1000;
     });
@@ -26473,10 +26473,11 @@ function _lgPageMove(iso){
     return _prgRow('to:'+x.iso, _lgDow(x.iso), undefined, {sub:x.rest ? 'Nothing planned' : name(x.act, true)+' goes to '+_lgDow(iso), tap:{act:'move:'+iso, value:x.iso}});
   })}]};
 }
-// The block and what its week is for, as the coach wrote it; a name all in capitals is said as a word.
+// The block and what its week is for, as the coach wrote it; a name all in capitals is said as a word, and "Base Block" is "Base block".
 function _lgBlockName(w){
   var name=String((w && w.bName)||'').trim();
   if(name && name===name.toUpperCase()) name=_lgUpper(name.toLowerCase());
+  name=name.replace(/\b[A-Z][a-z]+\b/g, function(x, i){ return i ? x.toLowerCase() : x; });
   return name && (_isDeloadWk(w) ? 'A lighter week' : /block/i.test(name) ? name : name+' block');
 }
 function _lgBlock(w){

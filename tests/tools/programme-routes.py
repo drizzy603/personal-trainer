@@ -162,7 +162,8 @@ ROUTE = {'plan': 'settings', 'log': 'settings', 'doors': 'settings'}
 
 def steps_of(stops):
     """A walk's phase for ShellProbe: a stop ends with its state, a mark to be shot, and its Undo where it has one."""
-    out = [{'op': 'settings.wait', 'path': [], 'ms': 12000}, js('start', BYTES_JS)]
+    # the page selects the launch route's own tab a moment after its hello: a tab tapped before that would be taken back
+    out = [wait(1500), {'op': 'settings.wait', 'path': [], 'ms': 12000}, js('start', BYTES_JS)]
     for s in stops:
         w = s['want']
         out += s['do'] + [stands(w['top'], kind=w['kind'])]
@@ -319,7 +320,8 @@ def self_test():
     case('it walks where the flag names the programme and Settings is native; a binary without it need not',
          [shoots(own, native), shoots(no, native), shoots(no, native, must=True)[0], shoots(own, {'settings': {'mode': 'web'}})[0], shoots({}, native)[0]] == [(True, ''), (False, ''), False, False, False])
     case('from build 69 on iOS 26 or later it must be offered', [must_offer(*x) for x in (('69', 'iOS-26-5'), ('68', 'iOS-27-0'), ('69', 'iOS-18-5'), ('x', 'iOS-27-0'))] == [True, False, False, None])
-    case('each stop waits until its page stands before it is read', all(steps_of([s])[2:][len(s['do'])]['op'] == 'programme.wait' for s in by.values()))
+    case('each stop waits until its page stands before it is read', all(steps_of([s])[3:][len(s['do'])]['op'] == 'programme.wait' for s in by.values()))
+    case('a launch taps nothing in its first moment', steps_of(STOPS['doors'])[0] == {'op': 'wait', 'ms': 1500} and steps_of(STOPS['doors'])[1]['op'] == 'settings.wait', steps_of(STOPS['doors'])[:2])
 
     # main() itself, on a made-up phone
     kept = {'a': 'b'}
