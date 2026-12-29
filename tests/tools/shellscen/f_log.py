@@ -198,6 +198,12 @@ LOGS = ('kt_sessions', 'kt_runs', 'kt_bw', 'kt_measurements', 'kt_sports', 'kt_r
 FORM_STEPS = ('log.type', 'log.fill', 'log.link', 'log.save', 'log.cancel', 'log.away')
 
 
+def other_day(weekday):
+    """The strip's place (1 Monday to 7 Sunday) of the day after `weekday` (0 Monday), Monday's after a Sunday: a day that is not
+    today. The second place, always pressed, was today's own on a Tuesday: nothing to change, nothing to tell (29 Dec's gate)."""
+    return (weekday + 1) % 7 + 1
+
+
 def today():
     return datetime.date.today().isoformat()
 
@@ -813,10 +819,10 @@ def twice_checks(d):
 
 def scen_twice(c):
     s = S_TWICE
-    load = shell.load1()
+    load, other = shell.load1(), 'strip:#%d' % other_day(datetime.date.today().weekday())
     ev = shell.shell_probe(c.sim, 'log-twice-start', [[wait(1500), *seed('lift'), state('before'), step('log.press', id='start'), step('log.press', id='start'), wait(1800), *look('start'),
-                                                       mark('one-overview'), js('close', prg.CLOSE_JS), wait(1200), step('log.wait', ms=8000), state('closed'), step('log.press', id='strip:#2'),
-                                                       step('log.press', id='strip:#2'), wait(900), *look('day')]], args=shell.web_workout(c), timeout=120)
+                                                       mark('one-overview'), js('close', prg.CLOSE_JS), wait(1200), step('log.wait', ms=8000), state('closed'), step('log.press', id=other),
+                                                       step('log.press', id=other), wait(900), *look('day')]], args=shell.web_workout(c), timeout=120)
     seeded(c, s, ev, 'lift')
     st, day = seen(ev, 'start'), seen(ev, 'day')
     t0 = t_of(ev, 'closed')
@@ -937,6 +943,7 @@ def scen_classic(c):
 # ── the judging, with no simulator ───────────────────────────────────────────────────────────────────────────────────
 
 def SELF_TEST(case):
+    case('log-twice presses a day of the week that is not today, whatever today is', all(1 <= other_day(w) <= 7 and other_day(w) != w + 1 for w in range(7)), [other_day(w) for w in range(7)])
     base = {'root': 'tabs', 'fell': None, 'tab': 'log', 'mode': 'native', 'visit': False, 'screen': True, 'path': [], 'card': None, 'drawn': 4, 'web': False, 'clear': True, 'bar': True,
             'pageTab': 'log', 'sheets': 0, 'marker': True, 'place': 'workout', 'day': 'today', 'form': None, 'under': True, 'hollow': True, 'runner': False, 'layer': False, 'waiting': False}
     formed = dict(base, place='run', day='none', form='run')
