@@ -214,10 +214,10 @@
        "gain": true,
        "mark": "Record",
        "lines": [
-        "195 lb × 4, effort 8",
-        "195 lb × 4, effort 8",
-        "195 lb × 4, effort 8",
-        "195 lb × 4, effort 8"
+        "195 lb × 4, 2 more possible",
+        "195 lb × 4, 2 more possible",
+        "195 lb × 4, 2 more possible",
+        "195 lb × 4, 2 more possible"
        ]
       },
       {
@@ -230,9 +230,9 @@
        "up": "1 more rep than last time",
        "gain": true,
        "lines": [
-        "115 lb × 6, effort 8",
-        "115 lb × 6, effort 8",
-        "115 lb × 6, effort 8"
+        "115 lb × 6, 2 more possible",
+        "115 lb × 6, 2 more possible",
+        "115 lb × 6, 2 more possible"
        ]
       },
       {
@@ -245,9 +245,9 @@
        "up": "Up 5 lb on last time",
        "gain": true,
        "lines": [
-        "60 lb × 10, effort 9",
-        "60 lb × 10, effort 9",
-        "60 lb × 10, effort 9"
+        "60 lb × 10, 1 more possible",
+        "60 lb × 10, 1 more possible",
+        "60 lb × 10, 1 more possible"
        ]
       },
       {
@@ -259,9 +259,9 @@
        "state": "done",
        "sub": "Same as last time",
        "lines": [
-        "35 lb × 12, effort 9",
-        "35 lb × 12, effort 9",
-        "35 lb × 12, effort 9"
+        "35 lb × 12, 1 more possible",
+        "35 lb × 12, 1 more possible",
+        "35 lb × 12, 1 more possible"
        ]
       },
       {
@@ -275,9 +275,9 @@
        "gain": true,
        "joined": true,
        "lines": [
-        "55 lb × 12, effort 9",
-        "55 lb × 12, effort 9",
-        "55 lb × 12, effort 9"
+        "55 lb × 12, 1 more possible",
+        "55 lb × 12, 1 more possible",
+        "55 lb × 12, 1 more possible"
        ]
       }
      ]

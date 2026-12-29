@@ -214,10 +214,10 @@
        "gain": true,
        "mark": "Record",
        "lines": [
-        "88.5 kg × 4, effort 8",
-        "88.5 kg × 4, effort 8",
-        "88.5 kg × 4, effort 8",
-        "88.5 kg × 4, effort 8"
+        "88.5 kg × 4, 2 more possible",
+        "88.5 kg × 4, 2 more possible",
+        "88.5 kg × 4, 2 more possible",
+        "88.5 kg × 4, 2 more possible"
        ]
       },
       {
@@ -230,9 +230,9 @@
        "up": "1 more rep than last time",
        "gain": true,
        "lines": [
-        "52 kg × 6, effort 8",
-        "52 kg × 6, effort 8",
-        "52 kg × 6, effort 8"
+        "52 kg × 6, 2 more possible",
+        "52 kg × 6, 2 more possible",
+        "52 kg × 6, 2 more possible"
        ]
       },
       {
@@ -245,9 +245,9 @@
        "up": "Up 2 kg on last time",
        "gain": true,
        "lines": [
-        "27 kg × 10, effort 9",
-        "27 kg × 10, effort 9",
-        "27 kg × 10, effort 9"
+        "27 kg × 10, 1 more possible",
+        "27 kg × 10, 1 more possible",
+        "27 kg × 10, 1 more possible"
        ]
       },
       {
@@ -259,9 +259,9 @@
        "state": "done",
        "sub": "Same as last time",
        "lines": [
-        "16 kg × 12, effort 9",
-        "16 kg × 12, effort 9",
-        "16 kg × 12, effort 9"
+        "16 kg × 12, 1 more possible",
+        "16 kg × 12, 1 more possible",
+        "16 kg × 12, 1 more possible"
        ]
       },
       {
@@ -275,9 +275,9 @@
        "gain": true,
        "joined": true,
        "lines": [
-        "25 kg × 12, effort 9",
-        "25 kg × 12, effort 9",
-        "25 kg × 12, effort 9"
+        "25 kg × 12, 1 more possible",
+        "25 kg × 12, 1 more possible",
+        "25 kg × 12, 1 more possible"
        ]
       }
      ]
