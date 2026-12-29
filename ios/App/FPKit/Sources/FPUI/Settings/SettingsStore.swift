@@ -44,6 +44,8 @@ public final class SettingsStore: ObservableObject {
         public var ask: (Intent, @escaping (PageLink.Outcome) -> Void) -> Void = { _, done in done(.notLinked) }
         /// A toast of the store's own, shown where the page's forwarded ones are.
         public var toast: (ToastRequest) -> Void = { _ in }
+        /// An intent whose refusal comes with words of the page's: the outcome, and the page's whole answer where it gave one.
+        public var said: (Intent, @escaping (PageLink.Outcome, IntentReply?) -> Void) -> Void = { _, done in done(.notLinked, nil) }
         public init() {}
     }
 
@@ -52,6 +54,10 @@ public final class SettingsStore: ObservableObject {
     /// The ids of the pages open over the list, the top one last ([] on the list).
     @Published public private(set) var path: [String] = []
     public var hooks = Hooks()
+    /// The programme's pages among those that are open (build 69): each is read by a store of its own.
+    let programme = ProgrammeShelf()
+    /// Settings is native, and in front.
+    private var front = false
 
     /// An intent out for a row, or answered and waiting for the model that decides.
     struct Out: Equatable {
@@ -152,7 +158,12 @@ public final class SettingsStore: ObservableObject {
 
     static let notThrough = "That didn\u{2019}t go through \u{2014} try again"
 
-    public init() {}
+    public init() {
+        programme.ask = { [weak self] intent, done in self?.hooks.said(intent, done) ?? done(.notLinked, nil) }
+        programme.toast = { [weak self] t in self?.hooks.toast(t) }
+        programme.leave = { [weak self] key in self.map { $0.go(Array($0.path.prefix { $0 != key }), animated: true) } }
+        programme.titled = { [weak self] in self?.stage?.modelChanged() }
+    }
 
     // MARK: Models
 
@@ -166,7 +177,7 @@ public final class SettingsStore: ObservableObject {
         }
         // the first model after an answer decides what its row shows
         if out.contains(where: { $0.value.answered }) { out = out.filter { !$0.value.answered } }
-        for id in path where m.page(id) == nil {
+        for id in path where !Self.has(id, m) {
             if let page = model?.page(id) { gonePages[id] = page }
         }
         let hadKeyField = model.map(Self.hasKeyField) ?? false
@@ -174,8 +185,9 @@ public final class SettingsStore: ObservableObject {
         if hadKeyField, !Self.hasKeyField(m) { dropKey() }
         note("model rev \(m.rev)\(m.skipped > 0 ? ", \(m.skipped) entries left out" : "")")
         stage?.modelChanged()
+        programme.model(boot: m.boot, logs: m.logs)
         follow(m)
-        let there = Array(path.prefix { m.page($0) != nil })
+        let there = Array(path.prefix { Self.has($0, m) })
         if there != path {
             note("a page left the model: \(Self.word(there))")
             go(there, animated: true)
@@ -189,7 +201,7 @@ public final class SettingsStore: ObservableObject {
         guard let r = m.route else { return }
         if let f = followed, f.boot == m.boot, r.n <= f.n { return }
         followed = (m.boot, r.n)
-        let there = Array(r.path.prefix { m.page($0) != nil })
+        let there = Array(r.path.prefix { Self.has($0, m) })
         note("route \(r.n): \(Self.word(there))\(r.at.map { " at " + $0 } ?? "")")
         if there != path { go(there, animated: false, tell: false) }
         raised = nil
@@ -241,12 +253,25 @@ public final class SettingsStore: ObservableObject {
         model = nil
         if !path.isEmpty {
             path = []
+            programme.stands([], glass: false)
             stage?.pathChanged(animated: false)
         }
         stage?.modelChanged()
     }
 
     // MARK: Pages
+
+    /// A page the model has: one of its own, or one of the programme's while the page hands the programme over.
+    private static func has(_ id: String, _ m: SettingsModel) -> Bool { m.page(id) != nil || m.logs != nil && ProgrammeShelf.holds(id) }
+
+    /// Settings came in front, native, or left it.
+    func inFront(_ on: Bool) {
+        front = on
+        programme.stands(path, glass: on)
+    }
+
+    /// The programme is the page's own again: none of its pages stays on the stack.
+    func programmeOff() { go(Array(path.prefix { !ProgrammeShelf.holds($0) }), animated: true) }
 
     /// A page to draw: the model's, or, while it slides away, the one that left it.
     func page(_ id: String) -> SettingsModel.Page? { model?.page(id) ?? gonePages[id] }
@@ -277,6 +302,7 @@ public final class SettingsStore: ObservableObject {
         if path.isEmpty { dropKey() }
         forgetAsker()
         path = next
+        programme.stands(path, glass: front)
     }
 
     private func tellPage() { ask(.settingsPage(path: path)) }
@@ -330,6 +356,7 @@ public final class SettingsStore: ObservableObject {
         visiting = on
         let opened = out.keys.filter { model?.row($0)?.kind == .web }
         for id in opened { out[id] = nil }
+        if !on { programme.visited() }
         if on {
             forgetAsker()
             saveTexts()
@@ -471,7 +498,7 @@ public final class SettingsStore: ObservableObject {
 
     /// The page `row` opens, over the screen the row stands on.
     private func open(_ row: SettingsModel.Row) {
-        guard let model, let page = row.page, model.page(page) != nil else { return note("\(row.id): no page to open") }
+        guard let model, let page = row.page, Self.has(page, model) else { return note("\(row.id): no page to open") }
         let under: [String]
         if model.sections.contains(where: { $0.rows.contains { $0.id == row.id } }) {
             under = []
@@ -708,7 +735,10 @@ public final class SettingsStore: ObservableObject {
         hooks.toast(ToastRequest(text: text, style: "err", undo: nil))
     }
 
-    private static func word(_ path: [String]) -> String { path.isEmpty ? "the list" : path.joined(separator: " > ") }
+    /// A page of the programme's by its kind: its key can hold what a day or a workout is.
+    private static func word(_ path: [String]) -> String {
+        path.isEmpty ? "the list" : path.map { ProgrammeShelf.holds($0) ? "the programme" : $0 }.joined(separator: " > ")
+    }
 
     private func note(_ line: String) {
         events.append(line)
@@ -729,9 +759,9 @@ public final class SettingsStore: ObservableObject {
             return o
         }
         return [
-            "rev": model?.rev ?? NSNull(), "boot": model?.boot ?? NSNull(), "path": path, "rows": rows,
+            "rev": model?.rev ?? NSNull(), "boot": model?.boot ?? NSNull(), "path": path.map { ProgrammeShelf.holds($0) ? "pg" : $0 }, "rows": rows,
             "editing": editing ?? NSNull(), "picking": picking ?? NSNull(), "keyField": keyTyped ? "typed" : "empty",
-            "outcomes": outcomes, "toasts": toasts, "events": Array(events.suffix(40)),
+            "outcomes": outcomes, "toasts": toasts, "events": Array(events.suffix(40)), "programme": programme.describe(),
         ]
     }
 }

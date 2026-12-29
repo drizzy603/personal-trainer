@@ -10,6 +10,11 @@ final class ProgressNavigationController: TabStackController {
     init(store: ProgressStore, room: Room, paper: Bool) {
         let firstTokens = Tokens.defaults(for: room, paper: paper)
         super.init(pages: store, room: room, paper: paper) { page in
+            if let page, let own = store.programme.stores[page] {
+                return TabScreenController(page: page, content: ProgrammeScreen(store: own, look: { store.model }, room: room, paper: paper)) {
+                    (store.programme.title(page), store.model?.tokens ?? firstTokens)
+                }
+            }
             let words = { (page.map { store.opened($0)?.title } ?? store.title, store.model?.tokens ?? firstTokens) }
             if page == nil, store.tab.at != nil {
                 return TabScreenController(page: nil, content: LogMain(store: store, room: room, paper: paper), words: words)

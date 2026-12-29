@@ -28,8 +28,8 @@ final class BlockTabHost<Model: BlockTabModel>: NativeTabHost {
     private var away = false
     private var deck: ProgressDeck?
     private weak var root: UIViewController?
-    /// The page build the marker on disk names; nil while there is none.
-    private var marked: String?
+    /// The marker on disk, the piece and the page build it names; nil while there is none.
+    private var marked: ScreenMark?
     /// What the store was told of the shell's moments, the last 40 (the state report and the tests read it).
     var told: [String] = []
 
@@ -63,6 +63,7 @@ final class BlockTabHost<Model: BlockTabModel>: NativeTabHost {
             guard back, self.store.form == nil, self.store.up, !self.store.visiting else { return }
             if #available(iOS 26.0, *), let root = self.root as? RootTabController { root.beginRest(whole: true) }
         }
+        store.programme.turned = { [weak self] in self?.refreshMarker() }
         store.hooks.tab = { [weak self] id in self?.select(id) }
         store.hooks.chat = { [weak self] in
             // the page opens it over its native hub; a web Coach stands as it was left
@@ -116,6 +117,8 @@ final class BlockTabHost<Model: BlockTabModel>: NativeTabHost {
 
     func retap() { tell("retap") { store.retap() } }
 
+    func programmeOff() { store.programmeOff() }
+
     private func tell(_ word: String, _ body: () -> Void) {
         told.append(word)
         if told.count > 40 { told.removeFirst(told.count - 40) }
@@ -124,6 +127,7 @@ final class BlockTabHost<Model: BlockTabModel>: NativeTabHost {
 
     func shown(_ on: Bool) {
         settle()
+        store.inFront(on)
         if !on {
             tell("left") { store.left() }
             // as the page's own day sheet, which does not outlive its tab
@@ -172,17 +176,16 @@ final class BlockTabHost<Model: BlockTabModel>: NativeTabHost {
     private func settle() { store.native(native) }
 
     /// `presenting.<tab>.marker` while the native tab covers the page and the app is in use: a death then turns that tab
-    /// off for this shell and page build at the next launch.
+    /// off for this shell and page build at the next launch; the programme's while a page of it is on the glass, and then
+    /// that one alone.
     private func refreshMarker() {
-        let want = !away && onScreen && isActive() ? pageBuild ?? "unknown" : nil
-        guard want != marked else { return }
-        marked = want
-        if let want { markers.write(screen, page: want, shell: shellBuild) } else { markers.remove(screen) }
+        let want = !away && onScreen && isActive() ? ScreenMark(piece: store.programme.front == nil ? screen : "programme", page: pageBuild ?? "unknown") : nil
+        markers.change(from: &marked, to: want, shell: shellBuild)
     }
 
     /// For the state report (the store's own rule: never a word of the owner's).
     func describe() -> [String: Any] {
-        ["made": deck != nil, "onScreen": onScreen, "marker": marked ?? NSNull(), "told": told, "store": store.describe()]
+        ["made": deck != nil, "onScreen": onScreen, "marker": marked?.page ?? NSNull(), "told": told, "store": store.describe()]
     }
 }
 #endif

@@ -1769,6 +1769,7 @@ public final class ShellBridge: NSObject {
     /// not. An answer without `took`, a refusal, an error or a timeout leaves them for the next native chat.
     private func sendOff(_ screen: String, why: String, _ b: Binding) {
         if b.standIn == screen { b.standIn = nil }
+        if ShellTabs.pages.contains(screen) { for host in b.tabs.values { host.programmeOff() } }
         if b.tabs[screen] != nil, #available(iOS 26.0, *), let root = b.tabRoot as? RootTabController, root.selected == screen {
             // the page draws its own tab as it runs this; hearing of a tab that is not on screen it draws nothing, and is still
             // see-through if the one on screen is going too and it has not heard so yet

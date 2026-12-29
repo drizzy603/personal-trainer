@@ -63,6 +63,8 @@ protocol NativeTabHost: AnyObject {
     /// The app stopped being in use, or is again; and it went to the background.
     func appActive(_ on: Bool)
     func appLeft()
+    /// The programme was switched off in the middle: none of its pages stays on the stack (build 69).
+    func programmeOff()
 
     func tearDown()
     /// For the state report: ids, counts and states, never a word typed.
@@ -73,5 +75,6 @@ extension NativeTabHost {
     func connect(said: @escaping (Intent, @escaping (PageLink.Outcome, IntentReply?) -> Void) -> Void) {}
     var over: CGFloat { 0 }
     var sheet: CGFloat { 0 }
+    func programmeOff() {}
 }
 #endif

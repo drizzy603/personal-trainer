@@ -92,6 +92,10 @@ final class ProgressStore: ObservableObject {
     @Published var form: LogFormUp?
     var forms = LogFormsKept()
     @Published private(set) var place: Place?
+    /// The programme's pages among those that are pushed (build 69): each is read by a store of its own.
+    let programme = ProgrammeShelf()
+    /// The tab is in front.
+    private var front = false
     var hooks = Hooks()
     weak var stage: (any TabStage)?
 
@@ -198,6 +202,10 @@ final class ProgressStore: ObservableObject {
     init(tab: BlockTab = .progress) {
         self.tab = tab
         log = Logger(subsystem: "app.kt.trainer", category: tab.id)
+        programme.ask = { [weak self] intent, done in self?.hooks.said(intent, done) ?? done(.notLinked, nil) }
+        programme.toast = { [weak self] t in self?.hooks.toast(t) }
+        programme.leave = { [weak self] key in self?.close(key) }
+        programme.titled = { [weak self] in self?.stage?.modelChanged() }
     }
 
     // MARK: Models
@@ -218,6 +226,7 @@ final class ProgressStore: ObservableObject {
         said(m.skipped)
         for (id, o) in out where o.answered && id != Self.screen { out[id] = nil }
         stage?.modelChanged()
+        programme.model(boot: m.boot, logs: m.logs)
         if let p = m.picture, isWaitedFor(p) {
             if !p.ready { wanted = nil } else { stepPicture() }
         }
@@ -235,7 +244,17 @@ final class ProgressStore: ObservableObject {
         }
         heard = nil
         if on, let model { catchUp(model) } else { forgetReads() }
+        programme.stands(path, glass: up && front)
     }
+
+    /// The tab came in front, or another one did.
+    func inFront(_ on: Bool) {
+        front = on
+        programme.stands(path, glass: up && front)
+    }
+
+    /// The programme is the page's own again: none of its pages stays on the stack.
+    func programmeOff() { set(pages.prefix { !ProgrammeShelf.holds($0.key) } + [card].compactMap { $0 }, animated: true) }
 
     /// The place a model asks for, and every page that is or stays open read again. One that a route has just asked for is
     /// on its way, and one the route closes is not asked for any more.
@@ -615,9 +634,11 @@ final class ProgressStore: ObservableObject {
         let n = seq
         var new: [String: Opened] = [:]
         for key in path where now(key) == nil { new[key] = Opened(key: key, title: title(for: key)) }
-        opening = Opening(seq: n, path: path, at: at, pressed: pressed, route: route, new: new, waits: Set(new.keys))
-        guard !new.isEmpty else { return land() }
-        for key in path where new[key] != nil && opening?.seq == n && reads[key] == nil { read(key) }
+        // a page of the programme's comes up at once and is read by its own store
+        let waits = Set(new.keys.filter { !ProgrammeShelf.holds($0) })
+        opening = Opening(seq: n, path: path, at: at, pressed: pressed, route: route, new: new, waits: waits)
+        guard !waits.isEmpty else { return land() }
+        for key in path where waits.contains(key) && opening?.seq == n && reads[key] == nil { read(key) }
         guard opening?.seq == n else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + pushSeconds) { [weak self] in
             guard let self, self.opening?.seq == n else { return }
@@ -677,6 +698,7 @@ final class ProgressStore: ObservableObject {
             (pages, card) = (next, nil)
         }
         if day == nil, card != nil { cards += 1 }
+        programme.stands(path, glass: up && front)
         if tell, path != was { stage?.pathChanged(animated: animated) }
         if pages.isEmpty, let key = card?.key, key != day, let iso = Self.day(key) { kept.show(iso, in: model?.blocks ?? []) }
         if (day == nil) != (card == nil) { hooks.raised(card != nil) }
@@ -702,6 +724,7 @@ final class ProgressStore: ObservableObject {
 
     /// Reads a page; while a read of it is out, once more after its answer.
     private func read(_ key: String) {
+        guard !ProgrammeShelf.holds(key) else { return }
         guard reads[key] == nil else { return reads[key]!.again = true }
         seq += 1
         let n = seq
@@ -868,6 +891,7 @@ final class ProgressStore: ObservableObject {
             comparing = false
             // what the sheet has changed is in the next model; what is open is read whether or not one comes
             if up { open.forEach(read) }
+            programme.visited()
             wanted?.old = true
             formVisit(false)
             return stepPicture()
@@ -917,7 +941,7 @@ final class ProgressStore: ObservableObject {
             "pages": pages.map(page),
             "card": card.map(page) ?? NSNull(), "form": describeForm(), "opening": opening.map { $0.path.map(Self.word) } ?? NSNull(), "reads": reads.count, "visiting": visiting,
             "out": out.keys.map(Self.word).sorted(), "drawing": wanted?.picture.what.rawValue ?? NSNull(),
-            "outcomes": outcomes, "toasts": toasts, "events": Array(events.suffix(40)),
+            "outcomes": outcomes, "toasts": toasts, "events": Array(events.suffix(40)), "programme": programme.describe(),
         ]
     }
 }

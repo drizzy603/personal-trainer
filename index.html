@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-12"/>
+<meta name="build" content="20261229-13"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -14914,22 +14914,24 @@ function _pgPage(key){
 }
 // The page's own ways to it: over the native tab that stands, with nothing over it; false where its web screen is due.
 function _pgShow(to){
-  var key='pg:'+to; if(!_pgPage(key) || !_pgHere() || _fpSheetsOpen()) return false;
+  var key='pg:'+to; if(!_pgPage(key) || _pgNot() || _fpSheetsOpen()) return false;
   if(currentTab==='settings') _setRouteTo([key]); else if(currentTab==='progress') _prgRouteTo([key]); else { _lgTo('', {path:[key]}); _fpPushModel('log', true); }
   return true;
 }
 var _pgNonces=[], _pgWent=-1e9;
-function _pgHere(){ return _pgOn() && !!_FP_OVER[currentTab] && !!_fp.shown[currentTab]; }
+// Why it cannot stand here, or '': off, the page has the programme for itself; away, another tab is in front, or one of the page's own.
+function _pgNot(){ return !_pgOn() ? 'off' : _FP_OVER[currentTab] && _fp.shown[currentTab] ? '' : 'away'; }
 // Where it stands: a key, or '' once it is gone. That answers a route, and one stay is one step for Restore previous programme.
 function _pgIs(key){
-  if(!_fpStr(key) && key!=='') return _prgNo('bad-args'); if(!_pgHere()) return _prgNo('off');
-  if(key){ if(_setRoute && _setRoute.path.indexOf(key)>=0) _setRoute=null; if(_prgRoute && _prgRoute.path.indexOf(key)>=0) _prgRoute=null; if(_lgRoute && _lgRoute.path.indexOf(key)>=0) _lgRoute=null; }
-  else if(_routineScope==='routines') _routineScope=null;
+  if(!_fpStr(key) && key!=='') return _prgNo('bad-args');
+  if(!key){ if(_routineScope==='routines') _routineScope=null; return {ok:true}; }   // gone is gone, whatever is in front by now
+  if(_pgNot()) return _prgNo(_pgNot());
+  if(_setRoute && _setRoute.path.indexOf(key)>=0) _setRoute=null; if(_prgRoute && _prgRoute.path.indexOf(key)>=0) _prgRoute=null; if(_lgRoute && _lgRoute.path.indexOf(key)>=0) _lgRoute=null;
   return {ok:true};
 }
 function _pgRead(what, key, f, text){
   if(!/^(plan|lift|choose|log)$/.test(what) || (key!=null && !_fpStr(key) && key!=='') || (what!=='plan' && !key) || (f!=null && !_lgWords(f)) || (text!=null && !_fpStr(text) && text!=='')) return _prgNo('bad-args');
-  if(!_pgHere()) return _prgNo('off');
+  if(_pgNot()) return _prgNo(_pgNot());
   var o={ok:true}, r=null;
   try{ r=what==='plan' ? _pgPlan() : what==='lift' ? _pgLift(key, f) : what==='choose' ? _pgChoose(key, text) : _pgLog(key, text); }catch(e){ _setFailed('read '+what, e, 'programme'); return _prgNo('failed'); }
   if(!r) return _prgNo('stale');
@@ -14938,7 +14940,7 @@ function _pgRead(what, key, f, text){
 // The work is done before the answer, so that ok is true. One nonce is one press, the newest twenty that went in are known.
 function _pgAct(a){
   if(!_fpStr(a.id) || (a.value!=null && !_fpStr(a.value)) || (a.fields!=null && !_lgWords(a.fields)) || !_fpStr(a.nonce)) return _prgNo('bad-args');
-  if(!_pgHere()) return _prgNo('off'); if(_pgNonces.indexOf(a.nonce)>=0) return {ok:true};
+  if(_pgNot()) return _prgNo(_pgNot()); if(_pgNonces.indexOf(a.nonce)>=0) return {ok:true};
   if(!a.id.indexOf('log.less:') && performance.now()-_pgWent<KIN_REST) return _prgNo('busy');   // the set behind the one taken out has its number now
   var r; try{ r=_pgDo(a.id, a.value, a.fields); }catch(e){ _setFailed('act '+a.id.split(':')[0], e, 'programme'); r=_prgNo('failed'); }
   if(r.ok){ if(!a.id.indexOf('log.less:')) _pgWent=performance.now(); _pgNonces.push(a.nonce); if(_pgNonces.length>20) _pgNonces.shift(); }
@@ -14946,7 +14948,7 @@ function _pgAct(a){
 }
 // A screen of the page's over it.
 function _pgOpen(id){
-  var m=/^coach:(.+)$/.exec(String(id||'')), slot=m && LIFT_TYPES.indexOf(m[1])>=0 ? m[1] : ''; if(!_fpStr(id)) return _prgNo('bad-args'); if(!_pgHere()) return _prgNo('off');
+  var m=/^coach:(.+)$/.exec(String(id||'')), slot=m && LIFT_TYPES.indexOf(m[1])>=0 ? m[1] : ''; if(!_fpStr(id)) return _prgNo('bad-args'); if(_pgNot()) return _prgNo(_pgNot());
   var open=!hasCustomRoutine() ? null : id==='nextround' ? openNextRound : slot && getApiKey() ? function(){ _photoAsked++; _bdSlot=slot; _bdAskCoach(); } : null; if(!open) return _prgNo('stale');
   if(_tabOpening) return _prgNo('busy');
   _tabOpening=true; setTimeout(function(){ _tabOpening=false; try{ open(); _tapRest(); }catch(e){ _setFailed('open '+id.split(':')[0], e, 'programme'); } }, 0);

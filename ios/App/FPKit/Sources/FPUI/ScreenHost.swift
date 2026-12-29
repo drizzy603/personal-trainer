@@ -1689,6 +1689,11 @@ struct CoachHomeScreenRoot: View {
 // MARK: - Crash markers
 
 /// One file per screen up, `Application Support/FPShell/presenting.<screen>.marker`, holding the marker line.
+struct ScreenMark: Equatable {
+    let piece: String
+    let page: String
+}
+
 struct ScreenMarkers {
     let folder: URL
 
@@ -1702,6 +1707,15 @@ struct ScreenMarkers {
 
     func remove(_ screen: String) {
         try? FileManager.default.removeItem(at: url(screen))
+    }
+
+    /// A native tab's one mark: the piece that is on the glass, or none. The new one stands before the old one goes.
+    func change(from mark: inout ScreenMark?, to next: ScreenMark?, shell: String) {
+        guard next != mark else { return }
+        let was = mark
+        mark = next
+        if let next { write(next.piece, page: next.page, shell: shell) }
+        if let was, was.piece != next?.piece { remove(was.piece) }
     }
 
     /// The marker files there now (what the last launch left, read at launch).

@@ -29,8 +29,8 @@ final class SettingsHost: NativeTabHost {
     private var away = false
     private var nav: SettingsNavigationController?
     private weak var root: UIViewController?
-    /// The page build the marker on disk names; nil while there is none.
-    private var marked: String?
+    /// The marker on disk, the piece and the page build it names; nil while there is none.
+    private var marked: ScreenMark?
     /// What the store was told of the shell's moments, the last 40 (the state report and the tests read it).
     var told: [String] = []
 
@@ -49,7 +49,12 @@ final class SettingsHost: NativeTabHost {
     func connect(ask: @escaping (Intent, @escaping (PageLink.Outcome) -> Void) -> Void, toast: @escaping (ToastRequest) -> Void) {
         store.hooks.ask = ask
         store.hooks.toast = toast
+        store.programme.turned = { [weak self] in self?.refreshMarker() }
     }
+
+    func connect(said: @escaping (Intent, @escaping (PageLink.Outcome, IntentReply?) -> Void) -> Void) { store.hooks.said = said }
+
+    func programmeOff() { store.programmeOff() }
 
     /// The page's model (its verdict the link's, its decode the bridge's), drawn whether or not Settings is on screen.
     /// False for one that is stale there too.
@@ -94,6 +99,7 @@ final class SettingsHost: NativeTabHost {
     /// The native Settings came on screen or left it (another tab, WEB, the fallback).
     func shown(_ on: Bool) {
         if !on { tell("left") { store.left() } }
+        store.inFront(on)
         // the fallback turns it WEB by itself
         if #available(iOS 26.0, *), !on, (root as? RootTabController)?.mode(of: Self.screen) != .native { store.setAside() }
         refreshMarker()
@@ -136,17 +142,16 @@ final class SettingsHost: NativeTabHost {
     }
 
     /// `presenting.settings.marker` while the native list covers the page and the app is in use: a death then turns
-    /// Settings off for this shell and page build at the next launch.
+    /// Settings off for this shell and page build at the next launch; the programme's while a page of it is on the glass,
+    /// and then that one alone.
     private func refreshMarker() {
-        let want = !away && onScreen && isActive() ? pageBuild ?? "unknown" : nil
-        guard want != marked else { return }
-        marked = want
-        if let want { markers.write(Self.screen, page: want, shell: shellBuild) } else { markers.remove(Self.screen) }
+        let want = !away && onScreen && isActive() ? ScreenMark(piece: store.programme.front == nil ? Self.screen : "programme", page: pageBuild ?? "unknown") : nil
+        markers.change(from: &marked, to: want, shell: shellBuild)
     }
 
     /// For the state report: ids, counts and states, never a word typed (the store's own rule).
     func describe() -> [String: Any] {
-        ["made": nav != nil, "onScreen": onScreen, "marker": marked ?? NSNull(), "told": told, "store": store.describe()]
+        ["made": nav != nil, "onScreen": onScreen, "marker": marked?.page ?? NSNull(), "told": told, "store": store.describe()]
     }
 }
 #endif

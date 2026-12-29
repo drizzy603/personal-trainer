@@ -28,6 +28,8 @@ struct BlockTab: Sendable {
 protocol BlockTabModel: NativeTabModel {
     static var tab: BlockTab { get }
     var today: ProgressDay? { get }
+    /// Rises whenever something the page's figures come from has changed.
+    var logs: Int { get }
     /// The first screen: its title, the word beside it, its blocks.
     var title: String { get }
     var pill: ProgressPill? { get }

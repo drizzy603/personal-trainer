@@ -27,7 +27,12 @@ final class SettingsNavigationController: TabStackController, UIDocumentPickerDe
         self.store = store
         let firstTokens = Tokens.defaults(for: room, paper: paper)
         super.init(pages: store, room: room, paper: paper) { page in
-            SettingsScreenController(page: page, content: SettingsScreen(store: store, page: page, room: room, paper: paper)) {
+            if let page, let own = store.programme.stores[page] {
+                return TabScreenController(page: page, content: ProgrammeScreen(store: own, look: { store.model }, room: room, paper: paper)) {
+                    (store.programme.title(page), store.model?.tokens ?? firstTokens)
+                }
+            }
+            return SettingsScreenController(page: page, content: SettingsScreen(store: store, page: page, room: room, paper: paper)) {
                 (page.map { store.page($0)?.title } ?? store.model?.title, store.model?.tokens ?? firstTokens)
             }
         }
