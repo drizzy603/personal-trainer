@@ -7,8 +7,10 @@
 // replies: the native chat's turn goes through the shell's stream transport, which the harness answers from the same
 // fetch, one coachFetch for each of the turn's requests and no chat request through fetch itself; coach63 is every
 // build-63 iPhone below iOS 26 and every tab root that fell back), and tabs65 (build 65's tab root: Settings drawn by
-// the iPhone, its Theme and Routines rows tapped there, Routines' sheet a visit over it), tabs66 (Progress too) and tabs67
-// (Log too: Start pressed on the native list, the workout the page's, the link a place of the native Log). The seed is the suite's with today made a Push day
+// the iPhone, its Theme and Routines rows tapped there, Routines' sheet a visit over it), tabs66 (Progress too), tabs67
+// (Log too: Start pressed on the native list, the workout the page's, the link a place of the native Log) and tabs68 (the
+// workout too: each set as its big button sends it, the rest skipped, the end's question the shell's, Done on the
+// summary, and no sheet of the page's in all of it). The seed is the suite's with today made a Push day
 // and an easy run logged today, and Math.random seeded too (the Progress hero's pick of the day is stored).
 // - The flows, in one document per shell: (1) Log: today's overview, Begin, three sets, Finish (Save & finish early),
 //   COMPLETE closed; (2) Progress: today's day sheet, its run moved a day back in the run editor and the toast's Undo;
@@ -50,14 +52,15 @@ function serial(name, fn) {
 const ev = (app, fn, arg) => app.page.evaluate(fn, arg);
 const J = (x) => JSON.stringify(x);
 
-const SHELLS = ['none', 'coach', 'coach61', 'coach63', 'tabs', 'tabsWeb', 'tabs63', 'tabs65', 'tabs66', 'tabs67'];
-const ROOT = { tabs: true, tabsWeb: true, tabs63: true, tabs65: true, tabs66: true, tabs67: true };   // the tab root: the native bar is the tabs
-const NATIVE_CHAT = { coach: true, coach61: true, coach63: true, tabs: true, tabs63: true, tabs65: true, tabs66: true, tabs67: true };   // the question goes through the native chat's intents
-const NATIVE_HUB = { tabs: true, tabs63: true, tabs65: true, tabs66: true, tabs67: true };   // the native Coach tab
-const STREAM = { coach63: true, tabs63: true, tabs65: true, tabs66: true, tabs67: true };   // the native chat's turns go through coachFetch (build 63)
-const NATIVE_SET = { tabs65: true, tabs66: true, tabs67: true };   // Settings drawn by the iPhone (build 65): the rows are tapped through settings.act and settings.open
-const NATIVE_PRG = { tabs66: true, tabs67: true };   // Progress drawn by the iPhone (build 66): the run's editor opens through progress.open
-const NATIVE_LOG = { tabs67: true };   // Log drawn by the iPhone (build 67): Start is pressed through log.act, the workout itself is the page's
+const SHELLS = ['none', 'coach', 'coach61', 'coach63', 'tabs', 'tabsWeb', 'tabs63', 'tabs65', 'tabs66', 'tabs67', 'tabs68'];
+const ROOT = { tabs: true, tabsWeb: true, tabs63: true, tabs65: true, tabs66: true, tabs67: true, tabs68: true };   // the tab root: the native bar is the tabs
+const NATIVE_CHAT = { coach: true, coach61: true, coach63: true, tabs: true, tabs63: true, tabs65: true, tabs66: true, tabs67: true, tabs68: true };   // the question goes through the native chat's intents
+const NATIVE_HUB = { tabs: true, tabs63: true, tabs65: true, tabs66: true, tabs67: true, tabs68: true };   // the native Coach tab
+const STREAM = { coach63: true, tabs63: true, tabs65: true, tabs66: true, tabs67: true, tabs68: true };   // the native chat's turns go through coachFetch (build 63)
+const NATIVE_SET = { tabs65: true, tabs66: true, tabs67: true, tabs68: true };   // Settings drawn by the iPhone (build 65): the rows are tapped through settings.act and settings.open
+const NATIVE_PRG = { tabs66: true, tabs67: true, tabs68: true };   // Progress drawn by the iPhone (build 66): the run's editor opens through progress.open
+const NATIVE_LOG = { tabs67: true, tabs68: true };   // Log drawn by the iPhone (build 67): Start is pressed through log.act, the workout itself is the page's
+const NATIVE_WK = { tabs68: true };   // the workout drawn by the iPhone (build 68): it says each press through workout.set and workout.act
 const FLOWS = ['log', 'progress', 'settings', 'coach', 'start'];
 const LEFT_OUT = { kt_last_open: true, kt_wch_log: true };
 const KEY = 'sk-ant-test';
@@ -223,7 +226,7 @@ async function smoke(shell) {
           (function look() {
             const s = { up: _fpSheetsOpen(), shell: !!__fpShell.state().doc.sheetsOpen, revs: [_fp.tabs.rev, __fpShell.state().scene.rev],
               h: st.getPropertyValue('--fp-bar-h'), barUp: st.getPropertyValue('--fp-bar-up'), ih: window.innerHeight,
-              runner: !!runnerOpen, tab: currentTab, coach: _fpCoachMode() };
+              runner: !!runnerOpen, tab: currentTab, coach: _fpCoachMode(), full: _fpUp('workout') && _wk.size === 'full' };
             if ((s.revs[0] === s.revs[1] && s.up === s.shell) || performance.now() - t0 > 3000) done(s); else setTimeout(look, 8);
           })();
         }))));
@@ -265,12 +268,27 @@ async function smoke(shell) {
   return rec;
 }
 
+// The same workout on build 68's own screen: three sets of the first exercise with their numbers as they stand, each rest
+// skipped, no question about effort answered (the plan's then), Finish early with its question answered yes, Done.
+async function nativeWorkout(t) {
+  const last = () => JSON.parse(__fpShell.of('model').filter((m) => m.screen === 'workout').pop().json);
+  for (let n = 1; n <= 3; n++) {
+    await t.ev('log set ' + n, ([last, n]) => { const m = eval(last)(); return m.button.tap.act !== 'log' ? m.button.title
+      : __fpShell.call('workout.set', { id: 'log', lift: m.at.lift, set: m.at.set, nonce: 'smoke-set-' + n }); }, ['(' + last + ')', n]);
+    await t.ev('skip rest ' + n, (last) => { const b = eval(last)().button; return __fpShell.call('workout.act', { id: b.tap.act, value: b.tap.value }).then((a) => [b.title, a]); }, '(' + last + ')');
+  }
+  await t.ev('finish', () => __fpShell.call('workout.act', { id: 'finish' }));
+  await t.ev('finish early', () => __fpShell.call('confirm', { id: __fpShell.of('confirm').pop().id, yes: true }));
+  await t.ev('done', () => __fpShell.call('workout.act', { id: 'done' }));
+}
 // The flows. Each step clicks what the owner would tap (found by what it is or says), or sends the shell's message.
 const FLOW = {
   // (1) Log: today's overview, Begin, three sets, Finish, COMPLETE closed.
   log: async (t, o) => {
     if (NATIVE_LOG[o.shell]) await t.ev('start', () => __fpShell.call('log.act', { id: 'start', value: 'Push' }));
     else await t.click('#screen .kt-cta');   // START
+    if (NATIVE_WK[o.shell]) await nativeWorkout(t);
+    else {
     await t.click('#sessionOverviewOverlay button:has-text("Begin workout")');
     await t.click('#runner-root .kt-r-target');   // the first lift's card: engaged
     for (let n = 1; n <= 3; n++) {
@@ -280,6 +298,7 @@ const FLOW = {
     await t.click('#runner-root .kt-r-back');   // Leave workout?
     await t.click('#kt-close-runner-sheet button:has-text("Save & finish early")');
     await t.click('#completeSheetOverlay .kt-cmp-actions button:has-text("Done")');
+    }
     await t.fact('log', () => {
       const s = getSessions()[0] || {};
       return { date: s.date, type: s.type, sets: (s.exercises || []).map((e) => [e.name, e.sets]), runner: !!runnerOpen,
@@ -436,31 +455,39 @@ for (const shell of SHELLS) {
       assert(J(h.sel.map((s) => s.tab)) === J(h.switches), tag + fl + ': one selectTab per page switch, naming its tab: ' + J([h.sel, h.switches]));
       assert(h.sheets.length % 2 === 0 && h.sheets.every((x, i) => x === (i % 2 === 0)),
         tag + fl + ': every overlay announced and closed again, in turn: ' + J(h.sheets));
-      if (fl !== 'coach' && fl !== 'start') assert(h.sheets.length >= 2, tag + fl + ': its overlays announced: ' + J(h.sheets));
+      const wk = NATIVE_WK[shell] && fl === 'log';   // the whole workout on the iPhone's own screen: no sheet of the page's, and what is said is the shell's
+      if (wk) assert(h.sheets.length === 0 && J(h.toasts.map((x) => [x.msg, x.drawn, x.fwd])) === J([1, 2, 3].map((n) => ['Set ' + n + ' logged', false, 1])) && J(h.decl) === J(['present workout', 'dismiss workout']), tag + fl + ': no overlay, each set said once by the shell with its Undo, the workout presented once and gone at Done: ' + J([h.sheets, h.toasts, h.decl]));
+      else if (fl !== 'coach' && fl !== 'start') assert(h.sheets.length >= 2, tag + fl + ': its overlays announced: ' + J(h.sheets));
       const web = h.toasts.filter((x) => x.tab !== 'coach');
-      if (fl === 'log' || fl === 'progress' || fl === 'settings') assert(web.length >= 1, tag + fl + ': its toasts recorded: ' + J(h.toasts));
+      if (!wk && (fl === 'log' || fl === 'progress' || fl === 'settings')) assert(web.length >= 1, tag + fl + ': its toasts recorded: ' + J(h.toasts));
       if (NATIVE_PRG[shell] && fl === 'progress') assert(web.every((x) => !x.drawn && x.fwd === 1), tag + fl + ': the toasts over native Progress are the shell\'s, once each: ' + J(web));
       else if (NATIVE_SET[shell] && fl === 'settings') {
         assert(web.every((x) => !x.drawn && x.fwd === 1), tag + fl + ': the toasts over native Settings are the shell\'s, once each: ' + J(web));
         assert(['theme dark', 'theme heavyweight', 'open routines'].every((k) => f[k] && f[k].ok === true), tag + 'the rows answered: ' + J([f['theme dark'], f['theme heavyweight'], f['open routines']]));
-      } else assert(web.every((x) => x.drawn && x.fwd === 0), tag + fl + ': the toasts on the web tabs drawn by the page, never forwarded: ' + J(web));
+      } else if (!wk) assert(web.every((x) => x.drawn && x.fwd === 0), tag + fl + ': the toasts on the web tabs drawn by the page, never forwarded: ' + J(web));
     }
     assert(J(r.flows.start.switches) === '["log"]', tag + 'trovo://start is the run\'s one page switch: ' + J(r.flows.start));
     const steps = r.steps, bad = steps.filter((s) => s.up !== s.shell);
-    assert(steps.length >= 30 && bad.length === 0, tag + 'after every step the shell\'s sheets state is the page\'s overlays: ' + J(bad));
+    assert(steps.length >= (NATIVE_WK[shell] ? 28 : 30) && bad.length === 0, tag + 'after each of ' + steps.length + ' steps the shell\'s sheets state is the page\'s overlays: ' + J(bad));
     const late = steps.filter((s) => s.revs[0] !== s.revs[1]);
     assert(late.length === 0, tag + 'every bar answer applied (the page\'s rev the shell\'s): ' + J(late));
     // the bar's numbers follow it (contract 3.4, I7): hidden (0) while an overlay is up over a web tab or a web Coach
     // tab, the shown 83 otherwise, over the runner too; the newest shown height kept throughout; innerHeight never moves
-    const geo = steps.filter((s) => s.h !== (s.up && (s.tab !== 'coach' || s.coach === 'web') ? '0px' : '83px'));
-    assert(geo.length === 0, tag + 'the bar hidden exactly while an overlay is up: ' + J(geo));
+    const geo = steps.filter((s) => s.h !== (s.full || (s.up && (s.tab !== 'coach' || s.coach === 'web')) ? '0px' : '83px'));
+    assert(geo.length === 0, tag + 'the bar hidden exactly while an overlay is up (and the native workout, all of the screen): ' + J(geo));
+    if (NATIVE_WK[shell]) {
+      const said = [1, 2, 3].map((n) => [f['log set ' + n], f['skip rest ' + n]]).concat([[f.finish, f['finish early'], f.done]]);
+      assert(said.slice(0, 3).every((x) => x[0] && x[0].ok === true && x[1][0] === 'Skip rest' && x[1][1].ok === true) && said[3].every((x) => x && x.ok === true),
+        tag + 'the native workout: each set logged, each rest skipped by the button that says so, Finish, its question and Done: ' + J(said));
+      assert(steps.filter((s) => s.full).length >= 8, tag + 'the workout is all of the screen from Start to Done: ' + J(steps.filter((s) => s.flow === 'log').map((s) => [s.label, s.full])));
+    }
     assert(steps.some((s) => s.runner) && steps.every((s) => s.barUp === '83px' && s.ih === steps[0].ih),
       tag + 'the bar up over the runner, --fp-bar-up and innerHeight constant: ' + J(steps.map((s) => [s.label, s.h, s.barUp, s.ih, s.runner])));
     assert(e.sheets === false, tag + 'the sheets state closed at the end: ' + J(e));
   });
 }
 
-serial('every kt_* key equal after each flow under coach, coach61, coach63, tabs, tabsWeb, tabs63, tabs65, tabs66 and tabs67 as under none (timestamps and ids masked)', async () => {
+serial('every kt_* key equal after each flow under coach, coach61, coach63, tabs, tabsWeb, tabs63, tabs65, tabs66, tabs67 and tabs68 as under none (timestamps and ids masked)', async () => {
   const bad = [];
   for (const fl of FLOWS) {
     if (!RUNS.none || !RUNS.none.snaps[fl]) { bad.push('none did not finish ' + fl); continue; }
