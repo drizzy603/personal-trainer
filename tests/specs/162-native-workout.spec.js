@@ -779,9 +779,19 @@ pressing('the lift just done is taken out: its sets go, the rest runs on without
   const got = await page.evaluate(async () => {
     const o = {}; await __drop('Bench Press'); o.asked = __pageAsked(); await __pageYes(); const m = _wkModel(1); o.now = [m.at.lift, __rest().replace(/^\d+/, 'N'), !!m.ask, !!m.record, m.count.text]; o.undo = await __undo(); const k = _wkModel(1); o.back = [k.at.lift, k.at.set, k.count.text, __lift('Bench Press').split(',')[0], k.ask && k.ask.lift]; return o;
   });
-  same('asked', got.asked, 'Remove Bench Press? | 1 logged set on it will be dropped from this session. | Cancel | Remove');
+  same('asked', got.asked, 'Remove Bench Press? | 1 logged set on it will be dropped from this workout. | Cancel | Remove');
   same('gone', got.now, ['Overhead Press', 'N of 150', false, false, '0 of 12 sets']);
   same('back', [got.undo, got.back], ['ok', ['Bench Press', 1, '1 of 16 sets', 'now: *195 lb \u00d7 4', 'Bench Press']]);
+}, { init: LOCK });
+pressing('what its sheets refuse is said of a workout, and names no button that is not there', 'record', async (page) => {
+  await page.evaluate(drop);
+  const got = await page.evaluate(async () => {
+    const o = {}; await __open('swap:Overhead Press'); await __pick('Cable Fly'); o.swap = __said(); await __wait(400); document.getElementById('toast').textContent = '';
+    closeRunnerExEdit(); await __wait(400); await __open('add'); await __pick('Cable Fly'); o.add = __said(); closeRunnerExEdit(); await __wait(400);
+    await __drop('Cable Fly'); await __open('add'); await __pick('Cable Fly'); await __save(); return o;
+  });
+  same('swapped onto another', got.swap, 'Cable Fly is in this workout already. [err]'); same('added twice', got.add, 'Cable Fly is in this workout already. [err]');
+  same('the only one', await page.evaluate(async () => { runnerSession.exercises.splice(1); await __drop('Bench Press'); return __said(); }), 'This is the only exercise. Discard the workout instead. [err]');
 }, { init: LOCK });
 pressing('a note is kept with the lift its sheet was opened for', 'first', async (page) => {
   same('the note', await page.evaluate(async () => { await __open('cues:Cable Fly'); document.getElementById('runnerCueNote').value = 'Seat 4'; closeRunnerCueSheet(); return Object.entries(JSON.parse(localStorage.getItem('kt_ex_notes'))).map(([k, v]) => k + ': ' + v.text); }), ['Cable Fly: Seat 4']);
