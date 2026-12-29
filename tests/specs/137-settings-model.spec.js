@@ -114,7 +114,7 @@ const units = (w, d) => sect('workout.units', '', [
 const TEXT_ON = flip('workout.textsize', 'Follow iOS text size', true, { sub: 'Up to 125%', icon: 'textformat.size' });
 const TEXT_OFF = flip('workout.textsize', 'Follow iOS text size', false, { sub: 'Off, fixed size', icon: 'textformat.size' });
 const tabs = (value) => nav('workout.tabs', 'Log tabs', 'tabs', { value, icon: 'rectangle.split.2x1' });
-const REMIND_ON = flip('workout.reminder', 'Training-day reminder', true, { sub: '19:00 on training days', icon: 'bell' });
+const REMIND_ON = flip('workout.reminder', 'Training-day reminder', true, { sub: '7 PM on training days', icon: 'bell' });
 const REMIND_OFF = flip('workout.reminder', 'Training-day reminder', false, { sub: 'Off, rest timer alerts always on', icon: 'bell' });
 const REMIND_NOTE = note('workout.reminder.note', 'Reminders cover the next 4 weeks and refresh each time you open Fitness Programmer.');
 const EXPORT = act('data.export', 'Export backup', { sub: 'Logs, programme, profile and Coach chat', tone: 'accent', icon: 'square.and.arrow.up' });
@@ -1201,9 +1201,9 @@ const ACTS = [
   { id: 'workout.textsize', value: 'off', state: 'everyday', web: (app) => press(app, on('toggleDynType()')), says: [], keys: { kt_dyn_type: '0' } },
   { id: 'workout.textsize', value: 'on', state: 'kg-miles-lime', web: (app) => press(app, on('toggleDynType()')), says: [], keys: { kt_dyn_type: '1' } },
   { id: 'workout.reminder', value: 'off', state: 'everyday', web: (app) => press(app, on('toggleDailyReminder()')), says: [], keys: { kt_notif_daily: '0' } },
-  { id: 'workout.reminder', value: 'on', state: 'kg-miles-lime', seed: { kt_notif_hour: '18' }, more: LN('granted'), web: (app) => press(app, on('toggleDailyReminder()')), says: [['Reminders on — 18:00 on training days', '']], keys: { kt_notif_daily: '1' } },
+  { id: 'workout.reminder', value: 'on', state: 'kg-miles-lime', seed: { kt_notif_hour: '18' }, more: LN('granted'), web: (app) => press(app, on('toggleDailyReminder()')), says: [['Reminders on, 6 PM on training days', '']], keys: { kt_notif_daily: '1' } },
   { id: 'workout.reminder', value: 'on', state: 'kg-miles-lime', more: LN('denied'), web: (app) => press(app, on('toggleDailyReminder()')), says: [['Rest alerts are off — allow notifications for Fitness Programmer in iOS Settings', ''], ['Enable notifications for Fitness Programmer in iOS Settings', 'err']], keys: {} },
-  { id: 'workout.reminder', value: 'on', state: 'kg-miles-lime', seed: { kt_notif_hour: '18' }, more: LN('prompt', 'granted'), web: (app) => press(app, on('toggleDailyReminder()')), says: [['Fitness Programmer will ask to notify you when a rest ends', ''], ['Reminders on — 18:00 on training days', '']], keys: { kt_notif_daily: '1', kt_notif_asked: '1' } },
+  { id: 'workout.reminder', value: 'on', state: 'kg-miles-lime', seed: { kt_notif_hour: '18' }, more: LN('prompt', 'granted'), web: (app) => press(app, on('toggleDailyReminder()')), says: [['Fitness Programmer will ask to notify you when a rest ends', ''], ['Reminders on, 6 PM on training days', '']], keys: { kt_notif_daily: '1', kt_notif_asked: '1' } },
   { id: 'workout.reminder', value: 'on', state: 'kg-miles-lime', more: LN('prompt', 'denied'), web: (app) => press(app, on('toggleDailyReminder()')), says: [['Fitness Programmer will ask to notify you when a rest ends', ''], ['Rest alerts stay off — change it any time in iOS Settings', ''], ['Enable notifications for Fitness Programmer in iOS Settings', 'err']], keys: { kt_notif_asked: '1' } },
   { id: 'coach.usage.reset', state: 'everyday', web: (app) => press(app, on('resetCoachUsage()')), says: [], keys: { kt_coach_usage: null } },
   { id: 'coach.removekey', state: 'everyday', web: (app) => press(app, on('clearApiKeyFromSettings()')), says: [['Key removed', '']], keys: { kt_apikey: null },

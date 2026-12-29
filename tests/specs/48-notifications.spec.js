@@ -59,7 +59,7 @@ run('reminder horizon, inferred hour, and the two calm moments to ask', async ()
     assert(out.cancelIds === 28 && out.sched.count > 0 && out.sched.count <= 28 && out.sched.idsOk && out.sched.hoursOk && out.sched.maxDays >= 14, 'reminders span up to 28 days at the inferred hour: ' + JSON.stringify(out.sched) + ' cancel=' + out.cancelIds);
     assert(out.askedMidSet === 0, 'scheduling a rest alert mid-set never opens the permission dialog');
     assert(out.offerRow && out.askedFromSheet === 1 && out.askedFlag === '1' && out.rowGone && !out.offerRowSecondTime, 'the pre-session sheet asks once: ' + JSON.stringify({ offerRow: out.offerRow, asked: out.askedFromSheet, flag: out.askedFlag, gone: out.rowGone, again: out.offerRowSecondTime }));
-    assert(out.remindOffer.row && /17:00/.test(out.remindOffer.text) && out.remindOffer.flag === '1' && !out.remindOfferAgain, 'the COMPLETE sheet offers reminders once, at the inferred hour: ' + JSON.stringify(out.remindOffer) + ' again=' + out.remindOfferAgain);
+    assert(out.remindOffer.row && / at 5 PM, /.test(out.remindOffer.text) && out.remindOffer.flag === '1' && !out.remindOfferAgain, 'the COMPLETE sheet offers reminders once, at the inferred hour: ' + JSON.stringify(out.remindOffer) + ' again=' + out.remindOfferAgain);
     assert(out.startedAt, 'finished sessions record startedAt');
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join('|'));
   } finally { await app.close(); }
