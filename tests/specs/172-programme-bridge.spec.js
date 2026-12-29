@@ -169,6 +169,15 @@ serial('off in the middle, by the shell or by this iPhone\u2019s switch: the doo
   await ev(app, async () => { await __fpShell.call('screens.off', { screen: 'programme', why: 'policy' }); await __w(80); }); same('no page of it while it is off', await page(), 'stale'); same('by the shell', [await row(), await no(app, 'programme.read', { what: 'plan' }), await no(app, 'programme.act', { id: 'off:3/Push/Bench Press', nonce: 'z' })], ['web ', 'off', 'off']); same('the tab stands', await ev(app, () => __glass()), 'native');
 }));
 
+// The Log's own model says nothing of the programme, so it stood as it was, and with it the page of the programme open there and the row that leads to it (29 Dec 2026, in the app).
+for (const tab of ['log', 'progress']) serial('off in the middle with ' + (tab === 'log' ? 'the Log' : 'Progress') + ' in front: it is told, so that what is open there is read again', () => on('tabs69', async (app) => {
+  await go(app, tab); const told = () => ev(app, (tab) => { const l = __fpShell.calls.filter((c) => c[0] === 'model' && c[1].screen === tab); return [l.length, l.length && JSON.parse(l[l.length - 1][1].json).logs]; }, tab), row = async () => tab === 'log' ? doors((await call(app, 'log.read', { what: 'page', key: 'thisweek' })).page).filter((x) => /pg:plan|open programme/.test(x)).join() : '';
+  const step = async (what, fn, door) => { const a = await told(); await ev(app, fn); await ev(app, () => __w(80)); const b = await told(); assert(b[0] === a[0] + 1 && b[1] > a[1], what + ': one new model, and another number in it: ' + J([a, b])); if (tab === 'log') same(what + ', the row', await row(), door); };
+  const was = await row(), web = 'open programme'; if (tab === 'log') assert(/pg:plan/.test(was), was);
+  await step('switched off', () => { _fpTabSwitch('programme', false); }, web); await step('and on', () => { _fpTabSwitch('programme', true); }, was);
+  await step('by the shell', () => __fpShell.call('screens.off', { screen: 'programme', why: 'policy' }), web);
+}));
+
 serial('a page that starts again under it answers as before, with nothing to take over', () => on('tabs69', async (app) => {
   await go(app, 'log'); await call(app, 'programme.at', { key: 'pg:plan' }); await app.reload(); await app.page.waitForFunction(() => window._fp && _fp.hello && _fp.shown.log); await settle(app, 120);
   same('read again', [await no(app, 'programme.at', { key: 'pg:plan' }), await no(app, 'programme.read', { what: 'plan' })], ['ok', 'ok']); same('no word of it', await ev(app, () => __fpShell.calls.filter((c) => /^(present|dismiss|model)$/.test(c[0]) && c[1].screen === 'programme').length), 0);

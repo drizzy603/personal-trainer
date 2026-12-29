@@ -121,13 +121,14 @@ BACK = [step('settings.back'), wait(700)]
 
 
 def on_log():
-    """The Log's own way to the whole programme."""
-    return [step('tapTab', tab='log'), step('log.wait', path=[], ms=12000), step('log.press', id='thisweek'), step('log.wait', path=['thisweek'], ms=8000), step('log.press', id='pg:plan'), there()]
+    """The Log's own way to the whole programme. The Log is told what it shows once it is the tab: a press in that very moment
+    met the rows from before the drill's programme, and not one of its own."""
+    return [step('tapTab', tab='log'), wait(900), step('log.wait', path=[], ms=12000), step('log.press', id='thisweek'), step('log.wait', path=['thisweek'], ms=8000), step('log.press', id='pg:plan'), there()]
 
 
 def on_progress():
     """Edit on the card of the day last week's workout was done on."""
-    return [step('tapTab', tab='progress'), step('progress.wait', path=[], ms=12000), *routes.LAST_MONTH, step('progress.press', id='day:#last'), step('progress.wait', path=['day'], ms=8000),
+    return [step('tapTab', tab='progress'), wait(900), step('progress.wait', path=[], ms=12000), *routes.LAST_MONTH, step('progress.press', id='day:#last'), step('progress.wait', path=['day'], ms=8000),
             step('progress.press', id='pg:#1'), there(kind='log')]
 
 
@@ -324,7 +325,7 @@ def scen_tabs(c):
     s = S_TABS
     ev = shell.shell_probe(c.sim, 'pgm-tabs', [[
         wait(1500), *seed(), *OPEN, press('week', n=5), there(), state('settings'), *on_log(), press('week', n=3), there(), press('lift', i=0), there('lift'), type_('load'), there('lift'), press('save'), there(), wait(300),
-        *look('log'), step('tapTab', tab='settings'), wait(900), there(), *look('settings again'), press('lift', i=0), there('lift'), state('there too'), mark('there-too'), step('tapTab', tab='log'), wait(900), there(), state('log again'),
+        *look('log'), step('tapTab', tab='settings'), wait(900), there(), *look('settings again'), press('lift', i=0), there('lift'), state('there too'), mark('there-too'), step('tapTab', tab='log'), press('close'), there(), step('tapTab', tab='log'), wait(900), there(), state('log again'),
         step('tapTab', tab='progress'), step('progress.wait', path=[], ms=8000), state('progress'), step('tapTab', tab='settings'), wait(900), there(), state('settings last')]], args=ON_SETTINGS, timeout=170)
     seeded(c, s, ev)
     f = {n: face(ev.state(n)) for n in ('settings', 'settings again', 'there too', 'settings last')} | {n: face(ev.state(n), 'log') for n in ('log', 'log again')} | {'progress': face(ev.state('progress'), 'progress')}
@@ -332,7 +333,9 @@ def scen_tabs(c):
                 and is_page(f['log again'], tab='log', week=3) and is_page(f['settings last'], week=5), {n: f[n]['week'] for n in f})
     c.rep.check(s, 'what was changed on the Log is in the programme from this week on', held(ev, 'log').get('now') == swapped(NOW, 0, 'Bench Press 4x6 180') and held(ev, 'log').get('later') == swapped(LATER, 0, 'Bench Press 4x6 185'),
                 held(ev, 'log'))
-    c.rep.check(s, 'an exercise open on Settings goes with a tap on the bar', is_page(f['there too'], top='lift') and f['log again']['sheet'] is None, {n: f[n] for n in ('there too', 'log again')})
+    shut = [(x.get('tab'), x.get('error')) for x in ev.all('tapTab') if x.get('activated') is not True]
+    c.rep.check(s, 'with an exercise open on Settings the bar under it takes no tap; once it is closed it does', is_page(f['there too'], top='lift') and [x[0] for x in shut] == ['log'] and f['log again']['sheet'] is None and f['log again']['tab'] == 'log',
+                {'taps that did nothing': shut} | {n: f[n] for n in ('there too', 'log again')})
     c.rep.check(s, 'on Progress there is no page of it, and only Progress\' own crash mark', is_tab(f['progress'], 'progress'), f['progress'])
     c.rep.check(s, 'every press found its button and every wait its end', not faults(ev), faults(ev))
     quiet(c, s, ev)
@@ -384,7 +387,7 @@ def scen_marker(c):
 
 def scen_breaker(c):
     s = S_BREAKER
-    calls = [intent('question %d' % i, 'programme.act', id='probe.nothing') for i in (1, 2, 3)]   # an act no page knows: refused, whenever it is heard
+    calls = [intent('question %d' % i, 'programme.act', id='probe.nothing', nonce='probe %d' % i) for i in (1, 2, 3)]   # an act no page knows: refused, whenever it is heard
     ev = shell.shell_probe(c.sim, 'pgm-breaker', [[wait(1500), *seed(), *OPEN, state('native'), step('blockPage', ms=17000), wait(150), *calls, wait(4500), state('tripped'), mark('tripped')]], args=ON_SETTINGS, timeout=140)   # each waits 5 s
     seeded(c, s, ev)
     e = ev.state('tripped')
@@ -406,16 +409,19 @@ def scen_busy(c):
     ev = shell.shell_probe(c.sim, 'pgm-busy', [[
         wait(1500), *seed(), *OPEN, press('lift', i=0), there('lift'), type_('load'), there('lift'), step('blockPage', ms=3000), wait(100), press('save'), wait(1200), press('save'), state('waiting'), mark('waiting'), wait(3000), there(),
         *look('answered'), press('lift', i=0), there('lift'), type_('load'), there('lift'), step('blockPage', ms=9000), wait(100), press('save'), wait(6500), state('given up'), mark('given-up'), wait(4500), there('lift', ms=20000), *look('heard'),
-        press('save'), there(), wait(600), *look('answered 2'), mark('answered-late')]], args=ON_SETTINGS, timeout=170)
+        press('save'), wait(600), *look('answered 2'), mark('answered-late'), press('close'), there(), state('closed')]], args=ON_SETTINGS, timeout=170)
     seeded(c, s, ev)
-    f = {n: face(ev.state(n)) for n in ('waiting', 'answered', 'given up', 'heard', 'answered 2')}
+    f = {n: face(ev.state(n)) for n in ('waiting', 'answered', 'given up', 'heard', 'answered 2', 'closed')}
     b, once = counted(ev, 'save'), swapped(NOW, 0, 'Bench Press 4x6 180')
     c.rep.check(s, 'a page that is busy for 3 s: the press counts, a second one while it is out does not, and the change is made once when the page answers', b[:2] == [True, False] and is_page(f['answered'], rows=4)
                 and held(ev, 'answered').get('now') == once, {'counted': b, 'answered': f['answered'], 'store': held(ev, 'answered')})
     toast = lg.overlay(ev.state('given up')).get('toast')
-    c.rep.check(s, 'busy for 9 s, longer than the shell waits: it says that the press did not go through, the number still stands, and pressed again it is saved once', bool(toast) and f['given up']['lift'] == 'typed'
-                and is_page(f['heard'], top='lift') and is_page(f['answered 2'], rows=4) and held(ev, 'answered 2').get('now') == swapped(NOW, 0, 'Bench Press 4x6 185'),
-                {'toast': bool(toast), 'counted': b, 'given up': f['given up'], 'heard': f['heard'], 'store': held(ev, 'answered 2')})
+    # the page did what it was asked once it could: the exercise says so, there is nothing left to save, and a press then is none
+    c.rep.check(s, 'busy for 9 s, longer than the shell waits: it says that the press did not go through, and the number still stands to be saved', bool(toast) and f['given up']['lift'] == 'typed' and f['given up']['can'] is True,
+                {'toast': bool(toast), 'given up': f['given up']})
+    c.rep.check(s, 'the page saves it once it can, the exercise says that there is nothing left to save, and one more press saves nothing', b[2:] == [True, False] and is_page(f['heard'], top='lift') and f['heard']['can'] is False
+                and held(ev, 'heard').get('now') == swapped(NOW, 0, 'Bench Press 4x6 185') and held(ev, 'answered 2') == held(ev, 'heard') and is_page(f['closed'], rows=4),
+                {'counted': b, 'heard': f['heard'], 'store': held(ev, 'answered 2'), 'closed': f['closed']})
     c.rep.fact(s, 'the presses of Save that counted: %s; the answers: %s' % (b, [(r.get('name'), r.get('outcome'), r.get('ms')) for r in shell.intents(ev, 'programme.act')]))
 
 

@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-34"/>
+<meta name="build" content="20261229-35"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -24808,10 +24808,14 @@ function _setAbout(){
 }
 // The owner's device switch for native Settings: the page's own key, on this iPhone only.
 function _fpSettingsOff(){ return _fpDeviceOff('settings'); }
+// A page that every native tab can hold (the programme) came or went: nothing was written and no model says it, but what is open there and
+// the rows that lead to it are others now. The number that Log's and Progress' models carry says so, and the iPhone reads them again.
+function _fpFlipped(s){ if((_FP_OVER[s]||{}).page) _histVersion++; }
 // This iPhone's switch of a native tab: at once, both ways.
 function _fpTabSwitch(s, on){
   var r=_FP_OVER[s];
   if(on) localStorage.removeItem(r.key); else localStorage.setItem(r.key, '1');
+  _fpFlipped(s);
   render();
   showToast('Native '+_fpNames(s).T+(on ? ' on' : ' off'));
 }
@@ -31770,6 +31774,7 @@ var _FP_INTENTS={
     _fpDown(a.screen);   // the shell has taken it down: no dismiss; uncovered once nothing native is up
     var took=a.screen==='coach' && a.draft!=null && _fpTakeDraft(a.draft);
     _fpLog(a.screen+' off: '+(a.why || 'off')+(a.screen==='coach' && a.draft!=null ? (took ? ', its words taken' : ', its words left native') : ''), 'error');
+    _fpFlipped(a.screen);
     render();   // the web screen again, for the rest of the document
     return took ? {ok:true, took:true} : _fpDrawn(was, {ok:true});
   },
