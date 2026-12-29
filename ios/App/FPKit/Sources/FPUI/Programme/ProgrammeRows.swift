@@ -58,8 +58,7 @@ struct ProgrammeRows: View {
 
     private func row(_ r: ProgrammePlan.Row, leads: Bool, _ p: Int, of all: Int) -> some View {
         let look = LogExerciseRow(row: r.exercise, leads: leads, main: true, yours: r.yours)
-        // the finger that lets go of a row presses none
-        let open = { if hold.drag == nil { press(.lift(ProgrammePlan.key(week, r))) } }
+        let open = { if hold.free { press(.lift(ProgrammePlan.key(week, r))) } }
         return Button(action: open) {
             HStack(spacing: 0) {
                 look.padding(.trailing, t.px(-8))
@@ -89,6 +88,12 @@ final class ProgrammeHold: ObservableObject {
     /// How high each place is, by its name: after a move it stands elsewhere, as high as it was.
     var heights: [String: Double] = [:]
     private var count = 0
+    /// When the last one was home.
+    private var home = -TimeInterval.infinity
+
+    /// A press on a row is one: no finger has any, and none let go in this very moment. (The finger that lets go of a row
+    /// presses none, also where nothing moves and it is home at once.)
+    var free: Bool { drag == nil && ProcessInfo.processInfo.systemUptime - home > 0.1 }
 
     /// The finger has rested this far down the places; false: there is nothing to take.
     func took(_ y: Double) -> Bool {
@@ -120,7 +125,7 @@ final class ProgrammeHold: ObservableObject {
     /// The finger was taken away, or what it had is gone.
     func lost() { if drag != nil { end() } }
 
-    private func end() { (drag, landing) = (nil, false) }
+    private func end() { (drag, landing, home) = (nil, false, ProcessInfo.processInfo.systemUptime) }
 
     private func settle(_ then: @escaping () -> Void) {
         let go = { self.landing = true; self.drag?.land() }

@@ -102,6 +102,22 @@ final class ProgrammeRowsTests: XCTestCase {
         }
     }
 
+    /// The finger that lets go of a row presses none, also where the row is home at once (Reduce Motion, as here): its own press
+    /// comes in the same moment.
+    func testLettingGoIsNoPress() throws {
+        let (r, hold, presses) = try rows()
+        let c = ProgrammeCarrier(hold)
+        for state in [UIGestureRecognizer.State.began, .ended] {
+            c.changed(state, finger: CGPoint(x: 200, y: 50), y: 30, window: r.window) { presses.all.append(.place(from: $0, to: $1)) }
+        }
+        XCTAssertNil(hold.drag)
+        r.press(Self.bench)
+        XCTAssertEqual(presses.all, [])
+        r.settle()
+        r.press(Self.bench)
+        XCTAssertEqual(presses.all, [.lift("3/Push/Bench Press")])
+    }
+
     /// Of a week that is over nothing comes loose, and beside the rows there is nothing to take.
     func testWhatDoesNotComeLoose() throws {
         let (r, hold, _) = try rows(movable: false)
