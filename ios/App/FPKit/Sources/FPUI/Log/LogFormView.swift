@@ -420,21 +420,24 @@ struct LogFormHead: View {
 struct LogFormSave: View {
     let title: String
     let saving: Bool
+    /// There is nothing to save, or it cannot be.
+    var off = false
     let act: () -> Void
     @Environment(\.roomTheme) private var t
+    @Environment(\.progressRaised) private var raised
 
     var body: some View {
         Button(action: act) {
-            LogWords(parts: [.init(text: title, ink: .onAccent, weight: 700)], size: 20, line: 26, em: -0.02, centred: true)
+            LogWords(parts: [.init(text: title, ink: off ? .muted : .onAccent, weight: 700)], size: 20, line: 26, em: -0.02, centred: true)
                 .opacity(saving ? 0 : 1)
                 .overlay { if saving { ProgressView().tint(t.color(.onAccent)) } }
                 .padding(.horizontal, t.px(18)).padding(.vertical, t.px(8))
                 .frame(maxWidth: .infinity, minHeight: t.px(58))
-                .background(RoundedRectangle(cornerRadius: t.px(29), style: .circular).fill(t.color(.accent)))
+                .background(RoundedRectangle(cornerRadius: t.px(29), style: .circular).fill(off ? ProgressPaint(t, raised: raised).button : t.color(.accent)))
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressDim(opacity: 0.8))
-        .disabled(saving)
+        .disabled(saving || off)
         .accessibilityLabel(Text(verbatim: title))
     }
 }

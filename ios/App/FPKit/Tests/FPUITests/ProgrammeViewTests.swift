@@ -169,6 +169,212 @@ final class ProgrammeViewTests: XCTestCase {
         }
     }
 
+    // MARK: An exercise's numbers
+
+    /// The numbers of an exercise over their foot, on a desk that is asked as the screen asks it and answered with the page's files.
+    @MainActor
+    final class Numbers: ObservableObject {
+        @Published var desk = ProgrammeDesk(place: .plan(week: nil, day: nil), seed: "s", logs: 1)
+        var now = Date(timeIntervalSince1970: 1000)
+        var told: [String] = []
+        /// What the page was asked and has not answered.
+        var asked: [(Intent, ProgrammeDesk.Source)] = []
+
+        init(_ file: String) throws {
+            take(desk.shown())
+            try answer("plan", "plan")
+            take(desk.press(.lift(try ProgrammeViewTests.lift(file).key), now: now))
+            try answer("lift", file)
+        }
+
+        func take(_ orders: [ProgrammeDesk.Order]) {
+            for o in orders {
+                if case .ask(let i, let source) = o { asked.append((i, source)) } else { told.append("\(o)") }
+            }
+        }
+
+        func answer(_ what: String, _ file: String) throws {
+            let source = try XCTUnwrap(asked.last { if case .read = $0.1 { return true } else { return false } }).1
+            asked = []
+            now += 2
+            take(desk.answered(source, .ok(.object(["ok": true, what: try ProgrammeViewTests.json(file)])), now: now))
+        }
+
+        var actions: ProgrammeLiftActions {
+            ProgrammeLiftActions(step: { [unowned self] f, way in told.append("step \(f) \(way)"); take(desk.step(f, way)) },
+                                 type: { [unowned self] text, f in told.append("type \(f) \(text)"); take(desk.type(text, f)) },
+                                 answer: { [unowned self] v, id in told.append("answer \(id) \(v)"); take(desk.answer(v, id)) },
+                                 tap: { [unowned self] tap in told.append("tap \(tap)") },
+                                 save: { [unowned self] in told.append("save") })
+        }
+
+        func news() -> [String] { defer { told = [] }; return told }
+    }
+
+    private struct Shown: View {
+        @ObservedObject var numbers: Numbers
+        var place: CGFloat?
+        @State private var editing: String?
+        @State private var asked = LogFormWish()
+        var body: some View {
+            if let lift = numbers.desk.lift, let read = lift.read, let plan = numbers.desk.plan {
+                VStack(spacing: 0) {
+                    ProgrammeLiftFields(lift: lift, read: read, plan: plan, place: place, keys: keys, actions: numbers.actions)
+                    ProgrammeLiftFoot(lift: lift, read: read, saving: false, actions: numbers.actions)
+                }
+            }
+        }
+        private var keys: LogFormKeys {
+            LogFormKeys(editing: editing, asked: asked, ask: { asked.ask($0) }, began: { editing = $0; asked.met() }, ended: { if editing == $0 { editing = nil } },
+                        type: { text, id in ProgrammeDesk.Field(rawValue: id).map { numbers.actions.type(text, $0) } })
+        }
+    }
+
+    private func numbers(_ file: String, lime: Bool = false, size: TextSize = .large, width: CGFloat = 376, place: CGFloat? = nil) throws -> (Numbers, GlassRig) {
+        let n = try Numbers(file)
+        return (n, rig(Shown(numbers: n, place: place), try ProgressViewTests.theme(lime, size), CGSize(width: width, height: 900)))
+    }
+
+    func testAnExercisesNumbers() throws {
+        let (n, r) = try numbers("lift")
+        XCTAssertEqual(r.fields, ["Weight, lb", "Sets", "Reps"])
+        XCTAssertEqual(["Weight, lb", "Sets", "Reps"].map(r.value), ["185", "4", "6"])
+        XCTAssertEqual(r.labels.filter { !$0.contains(", lb") && !["Sets", "Reps"].contains($0) },
+                       ["5 lb less", "5 lb more", "1 set less", "1 set more", "1 rep less", "1 rep more", "Stop with 2 more possible", "Week by week, 185 lb in week 3, 225 lb by week 11", Self.foot, "Save"])
+        XCTAssertFalse(r.labels.contains("For how long"), "nothing is typed: nothing is asked")
+        XCTAssertEqual(r.element("Save")?.traits.contains(.notEnabled), true)
+        r.press("5 lb more")
+        XCTAssertEqual(n.news(), ["step load 1"])
+        XCTAssertEqual(r.value("Weight, lb"), "190", "at once, whatever the page says of it")
+        XCTAssertEqual(n.asked.map(\.0), [.programmeRead(what: "lift", key: "3/Push/Bench Press", fields: ["load": "190"], text: nil)])
+        XCTAssertEqual(r.element("Save")?.traits.contains(.notEnabled), false, "it can be saved before the page has said a word")
+        r.press("1 set more")
+        r.press("1 rep less")
+        XCTAssertEqual(n.news(), ["step sets 1", "step count -1"])
+        XCTAssertEqual(["Sets", "Reps"].map(r.value), ["5", "5"])
+        r.press("Save")
+        XCTAssertEqual(n.news(), ["save"])
+    }
+
+    /// What is asked once something is typed, and what the change will do.
+    func testWhatIsAskedOfAChange() throws {
+        let (n, r) = try numbers("lift")
+        r.press("5 lb more")
+        try n.answer("lift", "lift-typed")
+        r.settle()
+        XCTAssertTrue(r.labels.contains("5 sets of 5 at 195 lb from week 3 on, up to 230 lb by week 11. Weeks 9 to 11 have 5 sets of 4."), "\(r.labels)")
+        let sides = r.views(UISegmentedControl.self)
+        XCTAssertEqual(sides.map(\.accessibilityLabel), ["For how long", "In which of them"])
+        XCTAssertEqual(sides.map { c in (0..<c.numberOfSegments).map { c.titleForSegment(at: $0) ?? "" } }, [["From week 3 on", "Only week 3"], ["The weeks with 4 sets of 6", "Every week"]])
+        XCTAssertEqual(sides.map(\.selectedSegmentIndex), [0, 0])
+        _ = n.news()
+        ProgressViewTests.choose(1, sides[0])
+        r.settle()
+        XCTAssertEqual(n.news(), ["answer for only"])
+        XCTAssertEqual(r.views(UISegmentedControl.self).first?.selectedSegmentIndex, 1)
+    }
+
+    func testTheEffortIsALineThatOpens() throws {
+        let (n, r) = try numbers("lift")
+        XCTAssertNil(r.element("4 or more"))
+        r.press("Stop with 2 more possible")
+        XCTAssertTrue(r.labels.contains("How many more should you have left?"))
+        XCTAssertEqual(r.element("2")?.traits.contains(.selected), true)
+        r.press("4 or more")
+        XCTAssertEqual(n.news(), ["answer effort 6"])
+        XCTAssertNil(r.element("4 or more"), "answered: it is a line again")
+        // nobody asks of a hold
+        XCTAssertFalse(try numbers("lift-held").1.labels.contains { $0.hasPrefix("Stop") || $0.hasPrefix("How many") })
+    }
+
+    func testAHoldABodyAndASpan() throws {
+        let held = try numbers("lift-held").1
+        XCTAssertEqual(held.fields, ["Weight, lb", "Sets", "Seconds"])
+        XCTAssertEqual(held.value("Weight, lb"), "Body weight")
+        XCTAssertEqual(held.labels.filter { $0.contains("second") }, ["5 seconds less", "5 seconds more"])
+        XCTAssertTrue(held.labels.contains("You choose the weight as you train."))
+        // a span is read, not typed over
+        let (n, span) = try numbers("lift-span")
+        XCTAssertEqual(span.fields, ["Weight, lb", "Sets"])
+        XCTAssertTrue(span.labels.contains("12 to 15 reps"), "\(span.labels)")
+        XCTAssertFalse(span.labels.contains("1 rep more"))
+        span.press("1 set more")
+        XCTAssertEqual(n.news(), ["step sets 1"])
+    }
+
+    /// What cannot be is said in the sentence's place, and its field has a red ring.
+    func testWhatCannotBe() throws {
+        let (n, r) = try numbers("lift")
+        r.type("0", into: "Sets")
+        XCTAssertEqual(r.editing, "Sets")
+        try n.answer("lift", "lift-bad")
+        r.leave()
+        XCTAssertTrue(r.labels.contains("From 1 to 20 sets."), "\(r.labels)")
+        XCTAssertEqual(r.element("Save")?.traits.contains(.notEnabled), true)
+        let red = ProgressPaint(try ProgressViewTests.theme(false)).red.resolve(in: EnvironmentValues())
+        let ink = Int((red.red * 255).rounded()) << 16 | Int((red.green * 255).rounded()) << 8 | Int((red.blue * 255).rounded())
+        let sets = try XCTUnwrap(r.field("Sets")), at = sets.convert(sets.bounds, to: nil).insetBy(dx: -8, dy: -14)
+        XCTAssertTrue(r.shot().colours(at).contains(ink))
+        let reps = try XCTUnwrap(r.field("Reps"))
+        XCTAssertFalse(r.shot().colours(reps.convert(reps.bounds, to: nil)).contains(ink))
+    }
+
+    func testWhatTheCoachHad() throws {
+        let (n, r) = try numbers("lift-coach")
+        XCTAssertTrue(r.labels.contains("The coach had 3 sets of 10, 95 lb."))
+        r.press("Take the coach\u{2019}s")
+        XCTAssertEqual(n.news().count, 1)
+        r.press("1 set more")
+        XCTAssertFalse(r.labels.contains("The coach had 3 sets of 10, 95 lb."), "with a change typed its place is the questions'")
+    }
+
+    /// A week gone by is read: its numbers as they were, where a change begins, and the way there.
+    func testAWeekGoneBy() throws {
+        let (n, r) = try numbers("lift-gone")
+        XCTAssertEqual(r.fields, [])
+        XCTAssertEqual(r.labels, ["180 lb, 4 sets of 6", "Week by week, 180 lb in week 2, 225 lb by week 11", Self.foot, "Week 2 is over. A change starts in week 3.", "Change it from week 3 on"])
+        r.press("Change it from week 3 on")
+        XCTAssertEqual(n.news().count, 1)
+    }
+
+    /// The picture takes what the rest leaves: nothing over it moves when a question comes, and the whole keeps its height.
+    func testNothingOverThePictureMoves() throws {
+        let (n, r) = try numbers("lift", place: 520)
+        func top(_ label: String) throws -> CGFloat { try XCTUnwrap(r.elements.first { $0.label.hasPrefix(label) }, "no \(label) in \(r.labels)").frame.minY }
+        func high() throws -> CGFloat { try XCTUnwrap(r.elements.first { $0.label.hasPrefix("Week by week") }).frame.height }
+        let was = try (top("Week by week"), top("Save"), high())
+        r.press("5 lb more")
+        try n.answer("lift", "lift-typed")
+        r.settle()
+        XCTAssertEqual(try top("Week by week"), was.0, accuracy: 0.5)
+        XCTAssertEqual(try top("Save"), was.1, accuracy: 0.5)
+        XCTAssertLessThan(try high(), was.2 - 60)
+        XCTAssertGreaterThanOrEqual(try high(), 84 + 24)
+        // the answers of the effort take from it as well
+        r.press("Stop with 2 more possible")
+        XCTAssertEqual(try top("Save"), was.1, accuracy: 60, "with everything open at once it may be higher than its place")
+    }
+
+    /// Whatever stands there, at every size of the words and on every phone: each thing to press has its 44 points, and
+    /// nothing goes over an edge.
+    func testTheNumbersFitAndCanBePressed() throws {
+        for (width, size) in [(376, TextSize.large), (376, .xxLarge), (349, .large), (294, .large), (294, .xxLarge)] as [(CGFloat, TextSize)] {
+            for file in ["lift", "lift-typed", "lift-held", "lift-span", "lift-kg", "lift-swap", "lift-gone", "lift-coach"] {
+                let (n, r) = try numbers(file, size: size, width: width)
+                if file == "lift-typed" { n.take(n.desk.type("195", .load)); try n.answer("lift", file); r.settle() }
+                for e in r.elements {
+                    XCTAssertGreaterThanOrEqual(e.frame.minX, -0.5, "\(file) \(width) \(size): \(e)")
+                    XCTAssertLessThanOrEqual(e.frame.maxX, width + 0.5, "\(file) \(width) \(size): \(e)")
+                    guard e.traits.contains(.button) || e.isField else { continue }
+                    XCTAssertGreaterThanOrEqual(e.frame.height, 43.5, "\(file) \(width) \(size): \(e)")
+                    XCTAssertGreaterThanOrEqual(e.frame.width, 43.5, "\(file) \(width) \(size): \(e)")
+                }
+                rigs.removeAll { $0 === r }
+                r.close()
+            }
+        }
+    }
+
     // MARK: Pictures
 
     private nonisolated static var shots: URL? {
@@ -189,6 +395,24 @@ final class ProgrammeViewTests: XCTestCase {
             try shoot(climb("lift-typed", finger: 9, lime: lime), "\(room)-climb-finger")
             try shoot(climb("lift-typed", finger: 9, lime: lime, size: .xxLarge, width: 288), "\(room)-climb-finger-320xl")
             try shoot(climb("lift", lime: lime, size: .xxLarge, width: 288), "\(room)-climb-320xl")
+        }
+    }
+
+    func testPicturesOfTheNumbers() throws {
+        guard Self.shots != nil else { throw XCTSkip("no FPUI_SHOTS") }
+        for lime in [false, true] {
+            let room = lime ? "lime" : "heavyweight"
+            for file in ["lift", "lift-typed", "lift-flat", "lift-held", "lift-span", "lift-kg", "lift-swap", "lift-gone", "lift-coach", "lift-bad"] {
+                for (width, size, tag) in [(376, TextSize.large, "402"), (294, .large, "320"), (294, .xxLarge, "320xl")] as [(CGFloat, TextSize, String)] {
+                    if tag != "402", !["lift-typed", "lift-span"].contains(file) { continue }
+                    let (n, r) = try numbers(file, lime: lime, size: size, width: width, place: tag == "402" ? 540 : nil)
+                    if ["lift-typed", "lift-flat", "lift-kg", "lift-swap", "lift-bad"].contains(file) { n.take(n.desk.type("1", .load)); try n.answer("lift", file); n.take(n.desk.type(n.desk.lift?.read?.edit?.load.text ?? "", .load)); r.settle() }
+                    try shoot(r, "\(room)-numbers-\(file)-\(tag)")
+                }
+            }
+            let (_, open) = try numbers("lift", lime: lime, place: 540)
+            open.press("Stop with 2 more possible")
+            try shoot(open, "\(room)-numbers-effort")
         }
     }
 }

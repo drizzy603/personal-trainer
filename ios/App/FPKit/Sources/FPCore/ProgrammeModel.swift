@@ -279,6 +279,8 @@ public struct ProgrammeLift: Equatable, Sendable {
         public let line: String
         public let value: String?
         public let options: [WorkoutModel.Effort.Option]
+        /// The question and its answers, as the workout asks its own.
+        public var asked: WorkoutModel.Effort { WorkoutModel.Effort(text: text, options: options) }
     }
 
     public struct Ask: Equatable, Sendable {

@@ -46,6 +46,7 @@ struct LogFormRing: ViewModifier {
 /// − or + beside a figure. Held down it goes on.
 struct LogStepButton: View {
     let up: Bool
+    var side: CGFloat = 60
     /// "5 lb more"
     let spoken: String
     let act: () -> Void
@@ -54,8 +55,8 @@ struct LogStepButton: View {
 
     var body: some View {
         Button(action: act) {
-            Image(systemName: up ? "plus" : "minus").font(.system(size: 22, weight: .bold)).foregroundStyle(t.color(.text))
-                .frame(width: 60, height: 60)
+            Image(systemName: up ? "plus" : "minus").font(.system(size: side < 60 ? 18 : 22, weight: .bold)).foregroundStyle(t.color(.text))
+                .frame(width: side, height: side)
                 .background(Circle().fill(ProgressPaint(t, raised: raised).button))
                 .contentShape(Circle())
         }

@@ -361,7 +361,7 @@ final class ProgressViewTests: XCTestCase {
     }
 
     /// As a touch does it (`sendActions` goes through UIApplication, which reaches no target in a test host).
-    private static func choose(_ i: Int, _ c: UISegmentedControl) {
+    static func choose(_ i: Int, _ c: UISegmentedControl) {
         c.selectedSegmentIndex = i
         for case let target as NSObject in c.allTargets {
             for action in c.actions(forTarget: target, forControlEvent: .valueChanged) ?? [] { target.perform(NSSelectorFromString(action), with: c) }
