@@ -1396,11 +1396,11 @@ run('T20 a coach rewrite in two rows keeps the runner’s one row of a lift', as
   const d = await t20({ name: 'Machine Chest Press', useCoach: 'Machine Chest Press' });
   assert(d.after.every(x => !x.some(t => /^Bench/.test(t)) && /^Machine Chest Press 4x/.test(x[0])), 'the coach’s back-off row stays out: ' + JSON.stringify(d.after));
   assert(same(d.coach, [coach4].concat(rest)), 'Use coach’s gives the coach’s Bench back: ' + JSON.stringify(d.coach));
-  // row by row in Routines: two rows removed stay out; an edited top set keeps the coach's back-off row
+  // two rows removed stay out; changed in Routines the two are one, as in the open workout: the top set and its back-offs go up together (row by row the back-offs could not be opened, and one of two taken off never came back)
   const e = await t20({ routines: 'remove2' });
   assert(e.after.every(x => !x.some(t => /^Bench/.test(t))), 'two removed rows stay out: ' + JSON.stringify(e.after));
   const f = await t20({ routines: 'top' });
-  assert(f.after.every(x => same(x, ['Bench Press 1x3@230 main', 'Overhead Press 3x8@100 ss', 'Bench Press 3x8@185', 'Lateral Raise 3x15@20'])),
-    'an edited top-set row keeps its back-off row: ' + JSON.stringify(f.after));
+  assert(f.after.every(x => same(x, ['Bench Press 4x[3,8,8,8]@[230,190,190,190] main', 'Overhead Press 3x8@100', 'Lateral Raise 3x15@20'])),
+    'an edited top set takes its back-offs along: ' + JSON.stringify(f.after));
   assert(![a, b, d, e, f].some(o => o.errors.length), 'no page errors: ' + [a, b, d, e, f].map(o => o.errors.join('|')).join('|'));
 });

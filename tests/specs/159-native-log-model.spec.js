@@ -90,7 +90,7 @@ const coach = (text) => ['[coach]', text, 'hide > act:coach.hide', 'Ask the Coac
 const notice = (n, more, ...rest) => ['[notice]', n].concat(rest, more ? [more + ' more for you > page:notices'] : []);
 const figures = (days, ...rest) => ['[figures]', [days + ' this week > tab:progress'].concat(rest).join(' | ')];
 const REST = 'Eat well and get some sleep.';
-const WRAP = notice('weekwrap | Week 8 in numbers', 1, '  3 of 3 workouts | 22,625 lb lifted', '  Share / Done');   // 7,410, 5,120, 3,780 and 6,315
+const WRAP = notice('weekwrap | Week 8 in numbers', 2, '  3 of 3 workouts | 22,625 lb lifted', '  Share / Done');   // 7,410, 5,120, 3,780 and 6,315
 const REVIEW = notice('review | Look back at week 8 | What you did, what you earned, what stands still.', 0, '  See it / Not now');
 const PAGES = {
   monday: {
@@ -213,6 +213,9 @@ serial('a lighter week names a share only where every lift is lightened by it', 
 // ── What there is to say today ── every notice in its order, each with its words, its figures and its buttons
 const says = (page) => page.evaluate(() => JSON.parse(_nativeJSON({ kind: 'notice', notices: _lgNotices() }))).then(line.notice);
 const SAYS = {
+  // the plan of Friday's Back Squat: 8 at 225, 6 at 245, 4 at 265; what was done: 4 at 270, three times
+  monday: ['weekwrap | Week 8 in numbers', '  3 of 3 workouts | 22,625 lb lifted', '  Share / Done', 'review | Look back at week 8 | What you did, what you earned, what stands still.', '  See it / Not now',
+    'carry | You lifted more than the plan | Back Squat went 270 lb, the plan said 265 lb.', '  Carry it on / Not now'],
   notices: ['weekwrap | Week 8 in numbers | Your heaviest week yet.', '  3 of 3 workouts | 17,445 lb lifted', '  Share / Done',   // 2,700, 6,600, 4,770 and 3,375
     'review | Look back at week 8 | Your Coach goes through it and tunes what comes next.', '  See it / Not now',
     'plateau | Bench Press has stood still for 35 days | Your Coach changes one thing and writes it into your plan.', '  Fix it / Not now',
@@ -1146,7 +1149,7 @@ serial('a notice put away puts the next one under the finger: its buttons wait u
       await __wait(420); await __ask('read', { what: 'page', key: 'notices' }); o.push(await press('notice:review.quiet')); await __wait(60); o.push(up(), seen() === was);
       return o;
     });
-    assert(J(r) === J(['weekwrap review', 'ok', 'busy', 'busy', 'review', true, 'ok', '', false]), 'notices: ' + J(r));
+    assert(J(r) === J(['weekwrap review carry', 'ok', 'busy', 'busy', 'review carry', true, 'ok', 'carry', false]), 'notices: ' + J(r));
   });
 });
 serial('a workout left out on a rest day puts the next open one under the finger: that one waits until it has stood', async () => {
