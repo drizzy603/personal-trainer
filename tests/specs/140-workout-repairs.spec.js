@@ -326,7 +326,8 @@ serial('19: a workout left open for a day has no length, and one filed in an ear
   const c = await complete(app);
   eq([c.title, c.tiles[1]], ['Push done.', 'Duration—'], 'last week, six hours');
 }));
-const EASY = () => J([session(-7, { 'Bench Press': [[180, 8], [180, 8]] })]).replace(/"rpe":8/g, '"rpe":6').replace(/\[8,8\]/g, (m) => m);
+const FELT = (log) => J([session(-7, { 'Bench Press': log })]).replace(/"rpe":8/g, '"rpe":6').replace(/"rpeLog":\[[8,]*\]/g, (m) => m.replace(/8/g, '6'));   // every set of it at 6
+const EASY = () => FELT([[180, 8], [180, 8]]);
 serial('20: no TRY for more in a deload week', () => using({ seed: plan((w) => [lift('Bench Press', 2, 8, w === 12 ? 110 : 180)], { week: 12, seed: { kt_sessions: EASY() } }) }, async (app) => {
   await app.start(); await app.card(); eq(await app.has('#runner-root .kt-overload'), false, 'the deload');
 }));
@@ -345,7 +346,7 @@ serial('20: TRY for more goes by each set\u2019s own reps, and by the first set\
     ['a top set and back-offs', [[200, 5], [160, 8], [160, 8]], [[200, 5], [160, 8], [160, 8]], 'TRY 205 LB \u2192 last 200 \u00d7 5 @ RPE 6'],
   ]) {
     const l = lift('Bench Press', today.length, today.map((x) => x[1]), today[0][0]); if (today.some((x) => x[0] !== today[0][0])) l.weights = today.map((x) => x[0]);
-    await using({ seed: plan([l], { seed: { kt_sessions: J([session(-7, { 'Bench Press': last })]).replace(/"rpe":8/g, '"rpe":6') } }) }, async (app) => {
+    await using({ seed: plan([l], { seed: { kt_sessions: FELT(last) } }) }, async (app) => {
       await app.start(); await app.card(); eq((await app.has('#runner-root .kt-overload')) ? await app.raw('#runner-root .kt-overload') : null, want, what);
     });
   }

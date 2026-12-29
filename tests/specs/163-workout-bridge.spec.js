@@ -159,7 +159,8 @@ serial('what it says and asks: the shell\'s while it covers the page or a native
   same('full', await say(), [['said'], '', ['Asked?'], 0]);
   await ev(app, async () => { await __fpShell.size('small'); }); same('small over the native Log', await say(), [['said'], '', ['Asked?'], 0]);
   await ev(app, async () => { __fpShell.tap('progress'); await __w(80); }); same('small over a web tab', await say(), [[], 'said', [], 1]);
-  const t = await ev(app, () => { const r = document.getElementById('toast').getBoundingClientRect(); return [Math.round(innerHeight - r.bottom), parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fp-bar-up'))]; });
+  const t = await ev(app, async () => { const e = document.getElementById('toast'); await Promise.all(e.getAnimations().map((a) => a.finished.catch(() => 0))); const r = e.getBoundingClientRect();   // once it stands still
+    return [Math.round(innerHeight - r.bottom), parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fp-bar-up'))]; });
   assert(t[1] === 139 && t[0] >= t[1], 'the toast over the small bar: ' + J(t));
 }, { seed: { kt_native_progress_off: '1' } }));
 serial('midnight over an open one: it goes on as it stood, the Log under it turns to the new day; finished then, it is filed on the day it was begun, and Done brings that day', () => using('record', async (app) => {
