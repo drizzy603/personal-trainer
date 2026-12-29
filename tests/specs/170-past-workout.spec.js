@@ -65,7 +65,7 @@ serial('B: the lift it really was, and one left out then', () => using({ native:
 const choose = (p, key, text) => p.evaluate(([k, t]) => _pgChoose(k, t), ['log:' + KEY() + key, text || '']);
 serial('C: which lift: what the day has in the programme, what was done, what is found', () => using({ seed: seed() }, async (app, p) => {
   let o = await choose(p, ''); eq([o.title, o.lists.map((l) => l.title + ': ' + l.rows.map((r) => r.title).join(', '))], ['Add to this workout', ['On Push in your programme: Dips']], 'one left out'); o = await choose(p, '/2'); eq([o.title, o.lists[0].title, o.lists[0].rows.some((r) => r.title === 'Bench Press')], ['What was it?', 'Works the same muscles', false], 'another name');
-  o = await choose(p, '/2', 'bench press'); eq(o.lists[0].rows.find((r) => r.title === 'Bench Press').off, 'In this workout', 'said of what is there'); eq((await choose(p, '', 'Zercher thing')).make, { title: 'Make \u201cZercher thing\u201d your own exercise', tap: { act: 'make:log:' + KEY(), value: 'Zercher thing' } }, 'one of your own');
+  o = await choose(p, '/2', 'bench press'); eq(o.lists[0].rows.find((r) => r.title === 'Bench Press').off, 'In this workout', 'said of what is there'); eq((await choose(p, '', 'Zercher thing')).make, { id: 'Zercher thing', title: 'Make \u201cZercher thing\u201d your own exercise' }, 'one of your own');
   eq([await choose(p, '/9'), await p.evaluate(() => _pgChoose('log:1:2026-01-01'))], [null, null], 'not there'); await p.evaluate(() => { getCustomRoutine().startedAt = Date.now(); }); eq((await choose(p, '')).lists.map((l) => l.title), [], 'a workout of an older round: this programme says nothing of it');
 }));
 

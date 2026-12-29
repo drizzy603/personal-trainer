@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-10"/>
+<meta name="build" content="20261229-11"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -105,9 +105,10 @@ window.addEventListener('unhandledrejection', function(e){
 // the native chat's turns streamed by the shell, _fpStreamOn; false gives every shell the one-piece reply again, by
 // OTA); FP_SETTINGS: the native Settings alone (build 65; false gives every shell the web Settings again, by OTA: hello
 // then leaves it out); FP_PROGRESS: the native Progress alone, in the same way (build 66); FP_LOG:
-// the native Log alone, in the same way (build 67); FP_WORKOUT: the native workout alone, in the same way (build 68).
+// the native Log alone, in the same way (build 67); FP_WORKOUT: the native workout alone, in the same way (build 68);
+// FP_PROGRAMME: the native programme alone, in the same way (build 69).
 // Without the shell's flag (the browser, the PWA, shells up to 59) or with build 60's TrovoShell (no selectTab or sheets) nothing below does anything.
-var FP_NATIVE=true, FP_TABS=true, FP_STREAM=true, FP_SETTINGS=true, FP_PROGRESS=true, FP_LOG=true, FP_WORKOUT=true, FP_TAB_IDS=['log','progress','coach','settings'];
+var FP_NATIVE=true, FP_TABS=true, FP_STREAM=true, FP_SETTINGS=true, FP_PROGRESS=true, FP_LOG=true, FP_WORKOUT=true, FP_PROGRAMME=true, FP_TAB_IDS=['log','progress','coach','settings'];
 // The flag's tabs object when this document runs in tabs mode, else null (any throw is null).
 function _fpTabsTest(){
   try{
@@ -2494,9 +2495,9 @@ var _midSeq=0, _midTag=(Math.random().toString(36).slice(2,6)||'m0');
 // browser, the PWA and every shell before 60 run the page exactly as before. FP_SCREENS is what
 // hello names in tabs mode (whatever kt_native_off says, contract 3.2), in the order _fpSync declares
 // them: the native Coach tab before the chat it hosts, build 67's Log before the workout that stands on it (68), build 66's
-// Progress, build 65's Settings, the bar never presented; classic mode
+// Progress, build 65's Settings; build 69's programme and the bar never presented; classic mode
 // names ['coach'] alone, as build 60's page did.
-var FP_CONTRACT=1, FP_SCREENS=['coachHome','coach','log','workout','progress','settings','tabs'].filter(function(s){ return !/^(log|workout|progress)$/.test(s) || _fpBinary(s); });   // these three only to a binary that has them: an older one hears the hello it knows
+var FP_CONTRACT=1, FP_SCREENS=['coachHome','coach','log','workout','progress','settings','programme','tabs'].filter(function(s){ return !/^(log|workout|progress|programme)$/.test(s) || _fpBinary(s); });   // these four only to a binary that has them: an older one hears the hello it knows
 var _fpBoot='b'+Date.now()+'-'+_midTag;   // this document: a reload is a new boot, and its ids and confirms are new
 // declared: the page's last word on coachHome and each native tab ('present' | 'dismiss'); sig: the last models pushed by signature,
 // at rev 0 (a model goes again only when it changed); modelsT: their deferred check; ho: the handed-over words offered
@@ -2521,6 +2522,8 @@ var _fp={hello:null, v:0, off:{}, shown:{}, covered:false, rev:0, pushT:null, co
 // FP_STILL_HOLD: how long the workout's last frame then waits for the native Log to come back over it.
 // The workout (build 68) is no tab but a layer on Log's: all of the screen, or a small bar over the tab bar on every tab. It
 // needs the native Log (needs) and lives by the same rules, there while a workout is (_wkThere).
+// The programme (build 69) is neither: a page every native tab can hold (page), read by its key, so nothing of it is ever
+// presented or taken away. Whether it is the iPhone's now, _fpTabWanted says, as of the others.
 var FP_COLD_HOLD=3000, FP_STILL_HOLD=400;
 var _FP_OVER={
   log:{title:'Log', id:'log', on:function(){ return FP_LOG; }, key:'kt_native_log_off', mark:'fp_log', bare:true, cold:true, web:function(){ return !!runnerOpen && !_fpTabWanted('workout'); },
@@ -2529,7 +2532,8 @@ var _FP_OVER={
     model:function(rev){ return _wkModel(rev); }},
   progress:{title:'Progress', id:'prg', on:function(){ return FP_PROGRESS; }, key:'kt_native_progress_off', mark:'fp_prg', bare:true,
     model:function(rev){ return _progressModel(rev); }, sum:function(){ return _prgSum(); }, sent:function(m){ _prgSent(m); }},
-  settings:{title:'Settings', id:'set', on:function(){ return FP_SETTINGS; }, key:'kt_native_settings_off', mark:'fp_set', model:function(rev){ return _settingsModel(rev); }}
+  settings:{title:'Settings', id:'set', on:function(){ return FP_SETTINGS; }, key:'kt_native_settings_off', mark:'fp_set', model:function(rev){ return _settingsModel(rev); }},
+  programme:{title:'Programme', id:'pg', on:function(){ return FP_PROGRAMME; }, key:'kt_native_programme_off', mark:'fp_pg', page:true, web:function(){ return true; }}
 };
 for(var _ovk in _FP_OVER) _fp.over[_ovk]={up:false, wait:'', cold:false, going:false, n:0, mark:null, sum:'', html:null};
 _fp.set=_fp.over.settings;
@@ -14176,6 +14180,7 @@ function _buildDaySuggestions(slot){
   });
 }
 function openBuildDay(slot){
+  if(_pgShow('plan:'+currentWeek+'/'+slot)) return;
   if(LIFT_TYPES.indexOf(slot)<0 || !hasCustomRoutine()) return;
   _bdSlot=slot; _bdRows=_buildDaySuggestions(slot); _bdQuery=''; _bdAdding=false;
   var prev=document.getElementById('buildDayOverlay'); if(prev) prev.remove();
@@ -14423,6 +14428,7 @@ function _progOrdBack(cr, slot, c){
 var _rtEdit=null, _rtAdd=null, _rtQuery='', _rtFocusSlot=null;
 function openRoutines(slot){
   if(!hasCustomRoutine()){ openProgrammeModal(); return; }
+  if(_pgShow(slot ? 'plan:'+currentWeek+'/'+slot : 'plan')) return;
   _rtEdit=null; _rtAdd=null; _rtQuery=''; _rtFocusSlot=slot||null;
   if(_routineScope==='routines') _routineScope=null;   // each visit is its own undo point (two visits were undone as one)
   var prev=document.getElementById('routinesOverlay'); if(prev) prev.remove();
@@ -14758,11 +14764,12 @@ function _pgPlan(){
   var slots=_pgSlots(cr), work=_pgWork(cr), now=Math.min(cr.weeks.length, Math.max(1, currentWeek)), o={title:'Your programme', lead:'Week '+now+' of '+cr.weeks.length, by:_pgBy(cr), now:now, unit:_uW(),
     weeks:cr.weeks.map(function(w, c){ return _setTry(function(){ return _pgWeek(cr, c, slots, work[c]); }, {n:c+1, name:'Week '+(c+1), work:work[c], days:[]}); })};
   if(_runnerInProgress()) o.note='Today\u2019s workout keeps the plan it started with.';
+  var set=_nextRoundSet(); o.round={title:'Your next '+_prgMany(cr.weeks.length, 'week'), sub:set ? 'Round '+((parseInt(cr.cycle,10)||1)+1)+' starts '+_nrStarts(set) : 'The same days and exercises, from where you stand now', tap:{open:'nextround'}};
   // a day with nothing on it: what it could start with, at loads done before
   slots.forEach(function(t){
     if((cr.weeks[now-1][t.toLowerCase()]||[]).length) return;
     var rows=_buildDaySuggestions(t).map(function(r){ var sc=_weekScheme(cr.weeks[now-1], r.main, r.name), n=parseInt(sc.sets)||3; return _lgExercise(r.name, r.name, false, _lgPerSet(sc.reps, n), _lgPerSet(r.weight||0, n)); });
-    (o.empty=o.empty||{})[t]={say:'Nothing on '+_dayLabel(t)+' yet.', rows:rows};
+    (o.empty=o.empty||{})[t]={say:'Nothing on '+_dayLabel(t)+' yet.', rows:rows, coach:getApiKey() ? {title:'Ask the Coach to build it', tap:{open:'coach:'+t}} : undefined};
   });
   return o;
 }
@@ -14840,19 +14847,19 @@ function _pgChoose(key, text){
   }
   var hits=_exFind(t).slice(0, 40); o.lists=hits.length ? [list(undefined, hits)] : [];
   if(!hits.length) o.none='Nothing called \u201c'+t+'\u201d.';
-  if(t.length>2 && !hits.some(function(e){ return e.name.toLowerCase()===t.toLowerCase(); }) && !_MUSCLE_SAID.some(function(x){ return x[0].test(t.toLowerCase()); })) o.make={title:'Make \u201c'+t+'\u201d your own exercise', tap:{act:'make:'+key, value:t}};
+  if(t.length>2 && !hits.some(function(e){ return e.name.toLowerCase()===t.toLowerCase(); }) && !_MUSCLE_SAID.some(function(x){ return x[0].test(t.toLowerCase()); })) o.make={id:t, title:'Make \u201c'+t+'\u201d your own exercise'};   // taken as a row is: it becomes theirs with what is done with it (_pgOwn)
   return o;
 }
 // ── What a press on it does ── id: "save:3/Push/Bench Press" and its kin; value and f as typed. Answers {ok:true} once it is kept and said (a
 // toast with an Undo, none when it stands so already), else why not: stale (not there any more), invalid (with its field and a sentence),
-// failed (no room: lsSet has said so). One visit is one undo point for Restore previous programme (scope 'programme').
+// failed (no room: lsSet has said so). One visit is one undo point for Restore previous programme (scope 'routines', the web sheet's own).
 function _pgDo(id, value, f){
   var m=/^([a-z]+(?:\.[a-z]+)?):([\s\S]+)$/.exec(String(id||'')), what=m && m[1], v=String(value==null ? '' : value).trim();
   if(!m) return _wkNo('bad-args'); if(!what.indexOf('log.')) return _pgLogDo(what.slice(4), m[2], v, f);
   if(!/^(save|add|build|main|place|off|back|order|coach|reset)$/.test(what)) return _wkNo('bad-args');
   var a=_pgAt(m[2]); if(!a || a.c<currentWeek-1) return _wkNo('stale');
   var c=a.c, w=a.cr.weeks[c], n=a.name, r=n && _progRow(w, a.key, n), day=_dayLabel(a.slot), from=' from week '+(c+1)+' on', by=_rtIsStarter(a.cr) ? 'the plan' : 'the coach', no=function(t, field){ return _wkNo('invalid', field, t); };
-  var put=function(say, change){ var did=_commitRoutine(change, {undoLabel:say, scope:'programme'}); return did===false ? _wkNo(_pgAt(m[2]) ? 'failed' : 'stale') : did===-1 ? no('It is on '+day+' already.') : {ok:true}; };
+  var put=function(say, change){ var did=_commitRoutine(change, {undoLabel:say, scope:'routines'}); return did===false ? _wkNo(_pgAt(m[2]) ? 'failed' : 'stale') : did===-1 ? no('It is on '+day+' already.') : {ok:true}; };
   if(!r && !/^(add|back|order|reset|build)$/.test(what)) return _wkNo('stale');
   switch(what){
   case 'save':
@@ -14890,6 +14897,55 @@ function _pgLogDo(what, key, v, f){
   if(did===false) return _wkNo('failed'); if(!did) return {ok:true};
   if(v) _pgOwn(v, L.s.type);
   showUndoToast(to.say, did.undo); render(); return {ok:true};
+}
+// ── Its place in the iPhone's app (build 69): a page of the native tab it was asked from, 'pg:plan', 'pg:plan:<week>/<day>' or 'pg:log:<workout>' ──
+function _pgOn(){ return _fpTabWanted('programme'); }
+function _pgTap(open, key){ return _pgOn() ? {page:'pg:'+key} : {open:open}; }
+// What such a key names now, as a page with a title and nothing in it (the iPhone's screen reads the rest itself), or null.
+function _pgPage(key){
+  var m=/^pg:(plan|log)(?::([\s\S]+))?$/.exec(String(key||'')), a=m && m[2], L; if(!m || !_pgOn() || !hasCustomRoutine() && m[1]==='plan') return null;
+  if(m[1]==='log'){ L=a && _pgLogOf(a); return L ? {key:key, title:String(L.s.label||_dayLabel(L.s.type)||'Workout'), blocks:[]} : null; }
+  return !a || _pgAt(a) && !_pgAt(a).name ? {key:key, title:'Your programme', blocks:[]} : null;
+}
+// The page's own ways to it: over the native tab that stands, with nothing over it; false where its web screen is due.
+function _pgShow(to){
+  var key='pg:'+to; if(!_pgPage(key) || !_fpTabUp() || !_fp.shown[currentTab] || _fpSheetsOpen()) return false;
+  if(currentTab==='settings') _setRouteTo([key]); else if(currentTab==='progress') _prgRouteTo([key]); else { _lgTo('', {path:[key]}); _fpPushModel('log', true); }
+  return true;
+}
+var _pgBusy=false, _pgNonces=[], _pgWent=-1e9;
+function _pgHere(){ return _pgOn() && !!_fp.shown[currentTab] && !_fpAway(currentTab) && currentTab!=='coach'; }
+// Where it stands: a key, or '' once it is gone. That answers a route, and one stay is one step for Restore previous programme.
+function _pgIs(key){
+  if(!_fpStr(key) && key!=='') return _prgNo('bad-args'); if(!_pgHere()) return _prgNo('off');
+  if(key){ if(_setRoute && _setRoute.path.indexOf(key)>=0) _setRoute=null; if(_prgRoute && _prgRoute.path.indexOf(key)>=0) _prgRoute=null; if(_lgRoute && _lgRoute.path.indexOf(key)>=0) _lgRoute=null; }
+  else if(_routineScope==='routines') _routineScope=null;
+  return {ok:true};
+}
+function _pgRead(what, key, f, text){
+  if(!/^(plan|lift|choose|log)$/.test(what) || (key!=null && !_fpStr(key) && key!=='') || (what!=='plan' && !key) || (f!=null && !_lgWords(f)) || (text!=null && !_fpStr(text) && text!=='')) return _prgNo('bad-args');
+  if(!_pgHere()) return _prgNo('off');
+  var o={ok:true}, r=null;
+  try{ r=what==='plan' ? _pgPlan() : what==='lift' ? _pgLift(key, f) : what==='choose' ? _pgChoose(key, text) : _pgLog(key, text); }catch(e){ _setFailed('read '+what, e, 'programme'); return _prgNo('failed'); }
+  if(!r) return _prgNo('stale');
+  o[what]=JSON.parse(_nativeJSON(r)); return o;
+}
+// The work is done before the answer, so that ok is true. One nonce is one press, the newest twenty that went in are known.
+function _pgAct(a){
+  if(!_fpStr(a.id) || (a.value!=null && !_fpStr(a.value)) || (a.fields!=null && !_lgWords(a.fields)) || !_fpStr(a.nonce)) return _prgNo('bad-args');
+  if(!_pgHere()) return _prgNo('off'); if(_pgNonces.indexOf(a.nonce)>=0) return {ok:true};
+  if(_pgBusy || (!a.id.indexOf('log.less:') && performance.now()-_pgWent<KIN_REST)) return _prgNo('busy');   // the set behind the one taken out has its number now
+  var r; _pgBusy=true; try{ r=_pgDo(a.id, a.value, a.fields); }catch(e){ _setFailed('act '+a.id.split(':')[0], e, 'programme'); r=_prgNo('failed'); } _pgBusy=false;
+  if(r.ok){ if(!a.id.indexOf('log.less:')) _pgWent=performance.now(); _pgNonces.push(a.nonce); if(_pgNonces.length>20) _pgNonces.shift(); }
+  return r;
+}
+// A screen of the page's over it.
+function _pgOpen(id){
+  var m=/^coach:(.+)$/.exec(String(id||'')), slot=m && LIFT_TYPES.indexOf(m[1])>=0 ? m[1] : ''; if(!_fpStr(id)) return _prgNo('bad-args'); if(!_pgHere()) return _prgNo('off');
+  var open=!hasCustomRoutine() ? null : id==='nextround' ? openNextRound : slot && getApiKey() ? function(){ _photoAsked++; _bdSlot=slot; _bdAskCoach(); } : null; if(!open) return _prgNo('stale');
+  if(_tabOpening) return _prgNo('busy');
+  _tabOpening=true; setTimeout(function(){ _tabOpening=false; try{ open(); _tapRest(); }catch(e){ _setFailed('open '+id.split(':')[0], e, 'programme'); } }, 0);
+  return {ok:true};
 }
 // ── A past workout, to be put right ── key "<id>:<date>": every set as it was logged. One press changes one thing (_pgLogTo): a set
 // typed anew or taken out, one more, the lift it really was, a lift left out then. All of it is judged here, before anything is kept.
@@ -16607,6 +16663,7 @@ function resetWeekCadence(wk){
   render();
 }
 function openProgrammeModal(){
+  if(_pgShow('plan')) return;
   var el=document.getElementById('prog-modal'); if(el) el.remove();
   var cr=getCustomRoutine();
   var weeks=cr&&cr.weeks?cr.weeks:[];
@@ -24371,7 +24428,7 @@ function _setProgramme(cr){
     var n=_setTry(function(){ return getWeekPlan().filter(function(p){ return p.type!=='Rest'; }).length; }, 0);
     out.push(_setLine('programme.schedule', 'nav', 'Weekly schedule', {value:_plural(n,'day'), icon:'calendar', page:'schedule'}));
   }
-  out.push(_setLine('programme.routines', 'web', 'Routines', {value:!cr ? 'Not set' : _setTry(_programmeStarted, true) ? 'Week '+currentWeek+' of '+_setTry(getTotalWeeks, 0) : 'Starts Mon', icon:'list.bullet'}));
+  out.push(_setLine('programme.routines', _pgOn() && cr ? 'nav' : 'web', 'Routines', {page:_pgOn() && cr ? 'pg:plan' : undefined, value:!cr ? 'Not set' : _setTry(_programmeStarted, true) ? 'Week '+currentWeek+' of '+_setTry(getTotalWeeks, 0) : 'Starts Mon', icon:'list.bullet'}));
   out.push(_setLine('programme.new', 'action', 'New programme', {sub:_setTry(_newProgSub, ''), tone:'accent', icon:'plus'}));
   if(arch) out.push(_setLine('programme.history', 'nav', 'Programme history', {value:arch+' archived', icon:'arrow.counterclockwise', page:'history'}));
   if(_setTry(_backupDiffers, false)) out.push(_setLine('programme.restore', 'action', 'Restore previous programme', {sub:'Swaps back the version before the last change', tone:'accent', icon:'arrow.uturn.backward'}));
@@ -24470,6 +24527,10 @@ function _setAbout(){
     s=_setTry(function(){ return _fpSetState('workout'); }, {line:'', pill:'Off'});
     out.push(_setLine('about.workout', 'nav', 'Native workout', {sub:(s.pill==='On' || _fpDeviceOff('workout')) ? '' : s.line, value:s.pill, icon:'figure.strengthtraining.traditional', page:'nativeworkout'}));
   }
+  if(_fpBinary('programme')){
+    s=_setTry(function(){ return _fpSetState('programme'); }, {line:'', pill:'Off'});
+    out.push(_setLine('about.programme', 'nav', 'Native programme', {sub:(s.pill==='On' || _fpDeviceOff('programme')) ? '' : s.line, value:s.pill, icon:'chart.line.uptrend.xyaxis', page:'nativeprogramme'}));
+  }
   var log=_setTry(function(){ return JSON.parse(localStorage.getItem('kt_err_log')||'[]'); }, []), n=Array.isArray(log) ? log.length : 0;
   out.push(_setLine('about.errors', 'nav', 'Error log', {value:n ? n+' recorded' : 'None recorded', icon:'exclamationmark.triangle', page:'errors'}));
   return out;
@@ -24494,7 +24555,7 @@ function _setDay(dow, entry, types){
   var known=types.some(function(c){ return c.id===t; });
   rows=[_setLine(d+'.pick', 'choice', '', {spoken:_SET_DAYS[dow], style:'list', choices:types, chosen:known ? t : null})];
   if(lift) n=_setTry(function(){ return getSessionExercises(t).length; }, 0);
-  if(lift && !n) rows.push(_setLine(d+'.build.'+slot, 'web', 'Build it', {sub:'No exercises yet'}));
+  if(lift && !n) rows.push(_setLine(d+'.build.'+slot, _pgOn() ? 'nav' : 'web', 'Build it', {sub:'No exercises yet', page:_pgOn() ? 'pg:plan:'+currentWeek+'/'+t : undefined}));
   else rows.push(_setNote(d+'.line', !entry || entry.isRest ? 'Rest \u2014 nothing scheduled' : lift ? '~'+_liftMins(n)+' min \u00b7 '+_plural(n,'exercise') : entry.isRun ? 'Run day' : t));
   secs=[_setSect(d+'.main', '', rows)];
   if(lift){
@@ -24677,6 +24738,7 @@ function _setPages(cr, bytes){
   if(_fpBinary('progress')) out.push(_setTabPage('progress'));
   if(_fpBinary('log')) out.push(_setTabPage('log'));
   if(_fpBinary('workout')) out.push(_setTabPage('workout'));
+  if(_fpBinary('programme')) out.push(_setTabPage('programme'));
   return out;
 }
 // A kind this binary cannot draw goes as the web row it stands for, else as a plain line.
@@ -24703,9 +24765,10 @@ function _settingsModel(rev){
   _setAsk();
   var m={v:1, rev:rev, boot:_fpBoot, room:room, paper:!!THEMES[room].paper, dynTypeOn:_setGet('kt_dyn_type')!=='0', tokens:_coachTokens(room),
     title:'Settings', sections:secs, pages:pages};
+  if(_pgOn()) m.logs=_histVersion;   // what the programme reads has changed: a page of it on this stack is read again
   if(_setRoute){
     var path=[], has={}; pages.forEach(function(p){ has[p.id]=1; });
-    for(var i=0;i<_setRoute.path.length && has[_setRoute.path[i]];i++) path.push(_setRoute.path[i]);
+    for(var i=0;i<_setRoute.path.length && (has[_setRoute.path[i]] || _pgPage(_setRoute.path[i]));i++) path.push(_setRoute.path[i]);
     m.route={path:path, n:_setRoute.n}; if(_setRoute.at) m.route.at=_setRoute.at;
   }
   return m;
@@ -24742,7 +24805,7 @@ function _setPage(path){
   if(!Array.isArray(path) || !path.every(_fpStr)) return _setNo('bad-args');
   if(!_fp.shown.settings) return _setNo('off');
   var has={}; _settingsModel(0).pages.forEach(function(p){ has[p.id]=1; });
-  if(!path.every(function(p){ return has[p]===1; })) return _setNo('stale');
+  if(!path.every(function(p){ return has[p]===1 || _pgPage(p); })) return _setNo('stale');
   var fresh=path.filter(function(p){ return !_setIsOpen(p); });
   _setPath=path.slice(); _setRoute=null;
   if(fresh.length) setTimeout(function(){ fresh.forEach(function(p){ if(_setIsOpen(p)) _setTry(function(){ _setOpened(p); }); }); _setSoon(); }, 0);
@@ -24750,7 +24813,7 @@ function _setPage(path){
 }
 // A page that has just come up reads again what its sheet reads as it opens; the answer sends the model by itself.
 function _setOpened(page){
-  if(page==='bar' || page==='nativecoach' || page==='nativeprogress' || page==='nativelog' || page==='nativeworkout') _fpChatRefresh(true);
+  if(page==='bar' || page==='nativecoach' || page==='nativeprogress' || page==='nativelog' || page==='nativeworkout' || page==='nativeprogramme') _fpChatRefresh(true);
   if(page==='health') _reconcileHealthState();
   if(page==='copy'){ _fpStoreRefresh(true); _fpStoreLoadRows(); }
 }
@@ -24810,6 +24873,9 @@ function _setDo(id, v){
     case 'nativeworkout.switch': return {same:function(){ return !_fpDeviceOff('workout')===(v==='on'); }, run:function(){ _fpTabSwitch('workout', v==='on'); }};
     case 'nativeworkout.retry': return {waits:1, run:function(){ return _fpWkRetry(); }};
     case 'nativeworkout.check': return {waits:1, run:function(){ return _fpPolicyCheck(); }};
+    case 'nativeprogramme.switch': return {same:function(){ return !_fpDeviceOff('programme')===(v==='on'); }, run:function(){ _fpTabSwitch('programme', v==='on'); }};
+    case 'nativeprogramme.retry': return {waits:1, run:function(){ return _fpPgRetry(); }};
+    case 'nativeprogramme.check': return {waits:1, run:function(){ return _fpPolicyCheck(); }};
     case 'health.import': return {waits:1, run:function(){ return importFromHealth(); }};
     case 'health.auto': return {same:function(){ return _healthState().auto===(v==='on'); }, run:function(){ toggleAutoLogRuns(); }};
     case 'health.readiness': return {waits:v==='on', same:function(){ return _healthState().readiness===(v==='on'); }, run:function(){ return toggleReadiness(); }};
@@ -25228,7 +25294,7 @@ function _prgPageDay(day){
   L=_calDayLogs(day);
   var log=function(kind, mark, x, b){
     var id=kind+':'+x.id+':'+day, name=_PRG_KINDS[kind].word; b.kind='log'; b.id=id; b.mark=mark;
-    if(_prgCan(kind, x)) b.edit={open:'edit:'+id};
+    if(_prgCan(kind, x)) b.edit=kind==='session' ? _pgTap('edit:'+id, 'log:'+id.slice(8)) : {open:'edit:'+id};
     b.move={act:'move:'+id, day:day, max:todayISO()};
     b.remove={act:'delete:'+id, title:'Delete '+name, ask:'Delete this '+name+'?', text:'It leaves your log. You can undo it right after.', yes:'Delete'};
     blocks.push(b);
@@ -25441,6 +25507,7 @@ function _prgPageRecap(){
 var _PRG_PAGES={day:_prgPageDay, lift:_prgPageLift, records:_prgPageRecords, lifts:_prgPageLifts, week:_prgPageWeek, pace:_prgPagePace, weight:_prgPageWeight, goals:_prgPageGoals, milestones:_prgPageMilestones, activities:_prgPageActivities, totals:_prgPageTotals, recap:_prgPageRecap};
 // A page by its key ('goals', 'lift:Bench Press'), or null: there is none.
 function _prgPage(key){
+  if(!key.indexOf('pg:')) return _pgPage(key);
   var at=key.indexOf(':'), k=at<0 ? key : key.slice(0,at), arg=/^(day|lift|records)$/.test(k), p=Object.prototype.hasOwnProperty.call(_PRG_PAGES, k) && arg===(at>=0) ? _PRG_PAGES[k](key.slice(at+1)) : null;
   if(p) p.key=key;
   return p;
@@ -25917,7 +25984,7 @@ function _lgDayPage(d, week){
     p={title:_lgTitle(a), blocks:d.empty ? [['empty', function(){ return {kind:'ask', id:'empty', text:'No exercises in '+_dayLabel(slot)+' yet.', note:'Build it from the library, at loads you have used.'}; }], rest.also, others]
       : [['light', function(){ return d.today ? _lgLight(a) : null; }], ['list', function(){ return _lgList(a.exercises); }], ['sets', function(){ return _lgSetsLine(a.exercises); }],
         ['first', function(){ return d.today && !getSessions().length ? {kind:'note', id:'first', text:'After your first workout this page shows what you did.'} : null; }], rest.also, others]};
-    if(d.empty) go={title:'Build '+_lgTitle(a), tap:{open:'build:'+slot}};
+    if(d.empty) go={title:'Build '+_lgTitle(a), tap:_pgTap('build:'+slot, 'plan:'+currentWeek+'/'+slot)};
     else if(!_lgCan(slot)) go=null;   // it is on today's log
     else if(live || (far && far.phone && far.slot!==slot)) more.push({title:'Start '+_dayLabel(slot)+' instead', tap:{act:'start', value:slot}});
     else go={title:'Start '+_dayLabel(slot)+today, tap:{act:'start', value:slot}};
@@ -25962,7 +26029,7 @@ function _lgStart(week, rest){
   return {title:'Week 1 starts '+when, blocks:[
     ['start', function(){ return {kind:'ask', id:'start', text:'Your '+getTotalWeeks()+'-week plan is saved'+(s.lifts ? ', '+_prgMany(s.lifts, 'lift day')+(s.even ? ' a week' : ' in week 1') : '')+'.', note:'Nothing is due before '+when+'.',
       first:new Date().getDay()===0 ? undefined : {title:'Start week 1 today', tap:{act:'startnow'}}}; }], rest.also,
-    ['plan', function(){ return _lgRows('plan', [_prgRow('programme', 'The whole programme', undefined, {tap:{open:'programme'}})]); }],
+    ['plan', function(){ return _lgRows('plan', [_prgRow('programme', 'The whole programme', undefined, {tap:_pgTap('programme', 'plan')})]); }],
     ['any', function(){ return _lgAny('', 'Train today anyway', week); }]]};
 }
 function _lgNoPlan(rest){
@@ -26194,7 +26261,7 @@ function _lgBlock(w){
 function _lgPageThisweek(){
   return !hasCustomRoutine() ? null : {title:_prgPill().text, blocks:_prgBlocks([
     ['block', function(){ var t=_lgBlock(getWkData()); return t ? {kind:'note', id:'block', text:t} : null; }],
-    ['go', function(){ return {kind:'rows', id:'go', rows:[_prgRow('programme', 'The whole programme', undefined, {tap:{open:'programme'}}), _prgRow('schedule', 'Change the week', undefined, {tap:{open:'schedule'}}),
+    ['go', function(){ return {kind:'rows', id:'go', rows:[_prgRow('programme', 'The whole programme', undefined, {tap:_pgTap('programme', 'plan')}), _prgRow('schedule', 'Change the week', undefined, {tap:{open:'schedule'}}),
       _prgRow('week', 'Move to another week', undefined, {tap:{page:'week'}})]}; }]], 'log')};
 }
 function _lgPageReadiness(){
@@ -28176,6 +28243,7 @@ function renderSettings() {
     _fpSetAboutRow('progress')+
     _fpSetAboutRow('log')+
     _fpSetAboutRow('workout')+
+    _fpSetAboutRow('programme')+
     (function(){
       var n=0; try{ n=(JSON.parse(localStorage.getItem('kt_err_log')||'[]')).length; }catch(e){}
       return '<div class="settings-row" onclick="openErrorLogSheet()">'+
@@ -28334,7 +28402,7 @@ var _FP_KEY_NAMES={kt_sessions:'Workouts', kt_runs:'Runs', kt_sports:'Activities
   kt_skips:'Skipped days', kt_milestones:'Milestones', kt_user_name:'Your name', kt_log_tabs:'Log tabs', kt_theme:'Look',
   kt_unit_w:'Weight unit', kt_unit_d:'Distance unit', kt_bench_goal:'Bench goal', kt_squat_goal:'Squat goal', kt_5k_goal:'5K goal',
   kt_bw_goal:'Body-weight goal', kt_bw_goal_set:'Body-weight goal start', kt_run_goal:'Run goal', kt_hk_imported:'Apple Health imports', kt_hk_gone:'Apple Health deletions',
-  kt_native_off:'Native Coach chat switch', kt_native_settings_off:'Native Settings switch', kt_native_progress_off:'Native Progress switch', kt_native_log_off:'Native Log switch', kt_native_workout_off:'Native workout switch'};
+  kt_native_off:'Native Coach chat switch', kt_native_settings_off:'Native Settings switch', kt_native_progress_off:'Native Progress switch', kt_native_log_off:'Native Log switch', kt_native_workout_off:'Native workout switch', kt_native_programme_off:'Native programme switch'};
 function _fpKeyName(k){ return Object.prototype.hasOwnProperty.call(_FP_KEY_NAMES, k) ? _FP_KEY_NAMES[k] : String(k||'?'); }
 // A list of Put back items in the owner's words: their data by name (fmt), then the rest (the app's own settings
 // and bookkeeping, which have no name here) counted, so a whole start's Put back reads as what it brings back.
@@ -30874,7 +30942,7 @@ function _fpSync(){
   try{
     var P=_fpPlugin();
     FP_SCREENS.forEach(function(s){
-      if(s==='tabs') return;
+      if(s==='tabs' || (_FP_OVER[s] && _FP_OVER[s].page)) return;
       var want=_fpWant(s), S=_fp.over[s];
       if(s==='coachHome' || S){
         if(!_fpNegotiated(s) || (want ? 'present' : 'dismiss')===_fp.declared[s]) return;
@@ -31529,7 +31597,12 @@ var _FP_INTENTS={
   'workout.act':function(a){ return _wkAct(a.id, a.value); },
   'workout.set':function(a){ return _wkSet(a); },
   'workout.open':function(a){ return _wkOpen(a.id, a.args); },
-  'workout.share':function(a){ return _wkShare(a.what, a.key); }
+  'workout.share':function(a){ return _wkShare(a.what, a.key); },
+  // ── The native programme (build 69) ── the same order of checks (_pgRead and the others, beside its place in the page)
+  'programme.at':function(a){ return _pgIs(a.key); },
+  'programme.read':function(a){ return _pgRead(a.what, a.key, a.fields, a.text); },
+  'programme.act':function(a){ return _pgAct(a); },
+  'programme.open':function(a){ return _pgOpen(a.id); }
 };
 // The flag and TrovoShell both (_fpPlugin): build 60's store half injects the flag with no TrovoShell yet (plan
 // task C5 brings it), and there the bridge stays out, as the comment above says: no FPScreens, no hello.
@@ -32043,6 +32116,7 @@ function _fpSetAboutOffered(tab){ return !!(_fpPlugin() && _fpBinary(tab)); }
 function _fpNames(tab){
   var T=_FP_OVER[tab].title;
   return tab==='workout' ? {T:'workout', n:'the native workout', N:'The native workout', S:'The workout', on:'The iPhone draws the workout, all of the screen or a small bar over the tab bar.'}
+    : tab==='programme' ? {T:'programme', n:'the native programme', N:'The native programme', S:'The programme', on:'The iPhone draws your programme and what changes it.'}
     : {T:T, n:'native '+T, N:'Native '+T, S:T, on:'The iPhone draws '+T+' and its pages.'};
 }
 function _fpSetState(tab){
@@ -32076,7 +32150,7 @@ function _fpSetAboutRow(tab){
   return '<div class="settings-row" id="'+id+'-row" onclick="openNative'+_FP_OVER[tab].title+'Sheet()">'+
     '<div class="settings-row-ic" style="background:var(--card2);">'+
       '<svg viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17">'+
-        (tab==='workout' ? '<path d="M6.5 6.5v11M3.5 9v6M17.5 6.5v11M20.5 9v6M6.5 12h11"/>' : tab==='log' ? '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>' : tab==='progress' ? '<path d="M5 20v-7M12 20V5M19 20v-10"/>' : '<path d="M3 7h9M18 7h3M3 17h3M12 17h9"/><circle cx="15" cy="7" r="3"/><circle cx="9" cy="17" r="3"/>')+
+        (tab==='workout' ? '<path d="M6.5 6.5v11M3.5 9v6M17.5 6.5v11M20.5 9v6M6.5 12h11"/>' : tab==='programme' ? '<path d="M4 20v-4M9.3 20v-7M14.6 20V9M20 20V4"/>' : tab==='log' ? '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>' : tab==='progress' ? '<path d="M5 20v-7M12 20V5M19 20v-10"/>' : '<path d="M3 7h9M18 7h3M3 17h3M12 17h9"/><circle cx="15" cy="7" r="3"/><circle cx="9" cy="17" r="3"/>')+
       '</svg>'+
     '</div>'+
     '<div class="settings-row-body"><div class="settings-row-title">Native '+_fpNames(tab).T+'</div><div class="settings-row-sub" id="'+id+'-sub">'+_esc(s.line)+'</div></div>'+
@@ -32094,10 +32168,10 @@ function _fpSetPaintOne(tab){
   var h=_fpSetSheetHTML(tab); if(h===_fp.over[tab].html) return;
   _fp.over[tab].html=h; body.innerHTML=h; _a11yPass();
 }
-// The sheet, as the Native tab bar's: its state, the switch (#fp-set-switch, #fp-prg-switch, #fp-log-switch, #fp-wk-switch) and Try again (while the
+// The sheet, as the Native tab bar's: its state, the switch (#fp-set-switch, #fp-prg-switch, #fp-log-switch, #fp-wk-switch, #fp-pg-switch) and Try again (while the
 // shell holds something it can clear), neither below iOS 26; "Check the switches now"; the shell-wide counters.
-// Its elements are fpSetOverlay, fpSetTitle, fpSetBody and fpSetHead, or fpPrg's, fpLog's and fpWk's.
-function _fpSetName(tab){ return {log:'fpLog', progress:'fpPrg', workout:'fpWk'}[tab] || 'fpSet'; }
+// Its elements are fpSetOverlay, fpSetTitle, fpSetBody and fpSetHead, or fpPrg's, fpLog's, fpWk's and fpPg's.
+function _fpSetName(tab){ return {log:'fpLog', progress:'fpPrg', workout:'fpWk', programme:'fpPg'}[tab] || 'fpSet'; }
 function _fpSetSheetHTML(tab){
   var W=_fpNames(tab), T=W.T, id='fp-'+_FP_OVER[tab].id, st=_fpChat.st, s=_fpSetState(tab), p=(st && st.screens && st.screens[tab]) || null, on=!_fpDeviceOff(tab);
   var out=_fpStateCard('NATIVE '+T.toUpperCase(), _fpSetName(tab)+'Head', s);
@@ -32118,10 +32192,12 @@ function openNativeSettingsSheet(){ _fpSetOpen('settings'); }
 function openNativeProgressSheet(){ _fpSetOpen('progress'); }
 function openNativeLogSheet(){ _fpSetOpen('log'); }
 function openNativeWorkoutSheet(){ _fpSetOpen('workout'); }
+function openNativeProgrammeSheet(){ _fpSetOpen('programme'); }
 function closeNativeSettingsSheet(){ _fpSetClose('settings'); }
 function closeNativeProgressSheet(){ _fpSetClose('progress'); }
 function closeNativeLogSheet(){ _fpSetClose('log'); }
 function closeNativeWorkoutSheet(){ _fpSetClose('workout'); }
+function closeNativeProgrammeSheet(){ _fpSetClose('programme'); }
 function _fpSetOpen(tab){
   if(!_fpSetAboutOffered(tab)) return;
   _fpSetClose(tab);
@@ -32135,7 +32211,7 @@ function _fpSetOpen(tab){
       '<div class="kt-sheet-title" id="'+N+'Title" tabindex="-1">Native '+T+'</div>'+
       '<button class="kt-sheet-x" onclick="closeNative'+_FP_OVER[tab].title+'Sheet()" aria-label="Close">\u2715</button>'+
     '</div>'+
-    '<div style="font-size:12px;color:var(--muted);padding:0 20px 12px;line-height:1.5;">'+W.S+(tab==='workout' ? ',' : '')+' drawn by the iPhone. The app works the same either way: its web '+T+' shows whenever the native one is off.</div>'+
+    '<div style="font-size:12px;color:var(--muted);padding:0 20px 12px;line-height:1.5;">'+W.S+(W.S.indexOf('The ') ? '' : ',')+' drawn by the iPhone. The app works the same either way: its web '+T+' shows whenever the native one is off.</div>'+
     '<div id="'+N+'Body">'+S.html+'</div>'+
   '</div>';
   document.body.appendChild(overlay);
@@ -32150,11 +32226,13 @@ function toggleNativeSettings(){ _fpTabSwitch('settings', _fpDeviceOff('settings
 function toggleNativeProgress(){ _fpTabSwitch('progress', _fpDeviceOff('progress')); _fpSetPaint(); }
 function toggleNativeLog(){ _fpTabSwitch('log', _fpDeviceOff('log')); _fpSetPaint(); }
 function toggleNativeWorkout(){ _fpTabSwitch('workout', _fpDeviceOff('workout')); _fpSetPaint(); }
+function toggleNativeProgramme(){ _fpTabSwitch('programme', _fpDeviceOff('programme')); _fpSetPaint(); }
 // "Try native Settings again": the shell clears its verdict, trip or decline (reset), for the next launch.
 function _fpSetRetry(){ return _fpSetReset('settings'); }
 function _fpPrgRetry(){ return _fpSetReset('progress'); }
 function _fpLogRetry(){ return _fpSetReset('log'); }
 function _fpWkRetry(){ return _fpSetReset('workout'); }
+function _fpPgRetry(){ return _fpSetReset('programme'); }
 function _fpSetReset(tab){
   var P=_fpPlugin(); if(!P || typeof P.reset!=='function') return;
   try{ return Promise.resolve(P.reset({screen:tab})).then(function(st){
@@ -33145,6 +33223,7 @@ var _linkDone=Promise.resolve();
 function _setDevRoute(p){
   if(p[0]==='storage') _setGo([], 'about.copy');
   else if(p[0]==='storage-page') _setGo(['storage']);
+  else if(p[0] && !p[0].indexOf('pg:')) _setGo([p.join('/')]);
   else if(p[0] && !/-sheet$/.test(p[0])) _setGo(p[0]==='schedule' && p[1] ? ['schedule', 'day.'+p[1]] : [p[0]]);
 }
 // Native Progress' own: its place for a route of the web's, or a page by its key.
@@ -33185,6 +33264,7 @@ function _devNavOnce(route){
         if(head==='settings' && sub==='progress-sheet'){ openNativeProgressSheet(); }
         if(head==='settings' && sub==='log-sheet'){ openNativeLogSheet(); }
         if(head==='settings' && sub==='workout-sheet'){ openNativeWorkoutSheet(); }
+        if(head==='settings' && sub==='programme-sheet'){ openNativeProgrammeSheet(); }
         if(head==='progress' && sub==='compare'){ _cmpDevOpen(); }
         if(head==='progress' && sub==='calendar'){ var _cc=document.querySelector('.kt-cal-card'); if(_cc) _cc.scrollIntoView({block:'start'}); }
         if(head==='progress' && sub==='day'){ var _ad=_calActiveDays(); if(_ad.length){ _calNavToDate(_ad[_ad.length-1]); render(); openCalDay(_ad[_ad.length-1]); } }

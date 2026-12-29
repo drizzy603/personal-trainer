@@ -14,6 +14,8 @@ import Foundation
 // - A layer over the page (`ShellTabs.layers`: `workout`, build 68's native workout) is on iff its own checks pass and
 //   `log` is on: it stands over the native Log, and with that one web the page's own workout screen has it. Nothing
 //   needs a layer.
+// - A page of the native tabs (`ShellTabs.pages`: `programme`, build 69's native programme) is on iff its own checks pass and
+//   `tabs` is on. It stands in the stack of the tab it was asked from, is never presented or dismissed, and nothing needs it.
 // - A piece off for its own reason never reports `needs`. A name the rule does not know (a later build's screen) passes
 //   through untouched.
 // - A hello under a live tab root whose answer leaves `tabs` out falls the scene back first and is then negotiated on
@@ -29,7 +31,7 @@ import Foundation
 
 public enum ShellPieces {
     /// Every piece this rule knows, in the binary's order (contract 1.1). A binary's own are `ShellContract.binaryScreens`.
-    public static let all = ["coach", "coachHome", "log", "progress", "settings", "tabs", "workout"]
+    public static let all = ["coach", "coachHome", "log", "programme", "progress", "settings", "tabs", "workout"]
 
     /// What `needs` names for `tabs` whose own checks pass under a root that is not a live tab root.
     public static let root = "root"
@@ -51,9 +53,9 @@ public enum ShellPieces {
             if !base.contains("coach") { missing.append("coach") }
             if missing.isEmpty { on.insert("coachHome") } else { needs["coachHome"] = missing }
         }
-        // each tab over the page: tabs on
-        for tab in ShellTabs.overPage where base.contains(tab) {
-            if on.contains("tabs") { on.insert(tab) } else { needs[tab] = ["tabs"] }
+        // each tab over the page and each page of theirs: tabs on
+        for piece in ShellTabs.overPage + ShellTabs.pages where base.contains(piece) {
+            if on.contains("tabs") { on.insert(piece) } else { needs[piece] = ["tabs"] }
         }
         // each layer over it: log on
         for layer in ShellTabs.layers where base.contains(layer) {

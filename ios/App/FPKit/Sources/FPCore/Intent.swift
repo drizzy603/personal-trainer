@@ -144,6 +144,17 @@ public enum Intent: Equatable, Sendable {
     case workoutOpen(id: String, args: [String: String]?)
     /// Draw the finished workout's picture, as `progressShare`.
     case workoutShare(what: String, key: String)
+    /// Where the native programme stands (build 69): `pg:plan`, `pg:plan:3/Push` or `pg:log:<id>:<date>`, or "" once it is gone.
+    /// One stay is one step for Restore previous programme, and a key ends the route that asked for it.
+    case programmeAt(key: String)
+    /// One of its screens (`what`: `plan`, `lift`, `choose` or `log`; answers {ok, <what>}). `fields`: a lift's, as they stand,
+    /// for what a save would do; `text`: a search, or the lift to add to a past workout.
+    case programmeRead(what: String, key: String, fields: [String: String]?, text: String?)
+    /// What a press does (`save:3/Push/Bench Press`), done before it is answered; idempotent by nonce. A field is text as typed,
+    /// only what was touched; refused `invalid` with the field and why.
+    case programmeAct(id: String, value: String?, fields: [String: String]?, nonce: String)
+    /// Open the page's own screen over it: the next round, the Coach's build of a day.
+    case programmeOpen(id: String)
 
     /// The name `FPScreens.call` receives.
     public var name: String {
@@ -204,6 +215,10 @@ public enum Intent: Equatable, Sendable {
         case .workoutSet: return "workout.set"
         case .workoutOpen: return "workout.open"
         case .workoutShare: return "workout.share"
+        case .programmeAt: return "programme.at"
+        case .programmeRead: return "programme.read"
+        case .programmeAct: return "programme.act"
+        case .programmeOpen: return "programme.open"
         }
     }
 
@@ -268,6 +283,18 @@ public enum Intent: Equatable, Sendable {
             if let seen { a["seen"] = .number(Double(seen)) }
             for (k, v) in [("load", load), ("count", count), ("value", value), ("nonce", nonce)] { if let v { a[k] = .string(v) } }
             return a
+        case .programmeAt(let key): return ["key": .string(key)]
+        case .programmeRead(let what, let key, let fields, let text):
+            var a: [String: JSONValue] = ["what": .string(what), "key": .string(key)]
+            if let fields { a["fields"] = .object(fields.mapValues(JSONValue.string)) }
+            if let text { a["text"] = .string(text) }
+            return a
+        case .programmeAct(let id, let value, let fields, let nonce):
+            var a: [String: JSONValue] = ["id": .string(id), "nonce": .string(nonce)]
+            if let value { a["value"] = .string(value) }
+            if let fields { a["fields"] = .object(fields.mapValues(JSONValue.string)) }
+            return a
+        case .programmeOpen(let id): return ["id": .string(id)]
         case .progressOpen(let id, let args), .logOpen(let id, let args), .workoutOpen(let id, let args):
             var a: [String: JSONValue] = ["id": .string(id)]
             if let args { a["args"] = .object(args.mapValues(JSONValue.string)) }
@@ -294,7 +321,7 @@ public enum Intent: Equatable, Sendable {
     public var timeout: TimeInterval { waits ? 40 : IntentSignature.named(name)?.timeout ?? 2 }
 
     /// The native piece it belongs to, for the breaker (contract 4.4): the name's part before the first `.` when it is a
-    /// piece (`coach.*`, `coachHome.*`, `log.*`, `progress.*`, `settings.*`, `tabs.*`, `workout.*`); nil for the shell's own (ping, shell.covered, confirm,
+    /// piece (`coach.*`, `coachHome.*`, `log.*`, `programme.*`, `progress.*`, `settings.*`, `tabs.*`, `workout.*`); nil for the shell's own (ping, shell.covered, confirm,
     /// toast.undo, screens.off), which count against every live piece.
     public var screen: String? {
         guard let dot = name.firstIndex(of: ".") else { return nil }
@@ -422,6 +449,10 @@ public enum Intent: Equatable, Sendable {
                                count: try optionalStr("count"), value: try optionalStr("value"), nonce: try optionalStr("nonce"))
         case "workout.open": self = .workoutOpen(id: try str("id"), args: try optionalTexts("args"))
         case "workout.share": self = .workoutShare(what: try str("what"), key: try str("key"))
+        case "programme.at": self = .programmeAt(key: try str("key"))
+        case "programme.read": self = .programmeRead(what: try str("what"), key: try str("key"), fields: try optionalTexts("fields"), text: try optionalStr("text"))
+        case "programme.act": self = .programmeAct(id: try str("id"), value: try optionalStr("value"), fields: try optionalTexts("fields"), nonce: try str("nonce"))
+        case "programme.open": self = .programmeOpen(id: try str("id"))
         default: throw ParseError.unknownName(name)
         }
     }
@@ -430,8 +461,8 @@ public enum Intent: Equatable, Sendable {
 // MARK: Printed forms (contract 5 K4)
 
 /// An intent prints as its name and arguments, with `secret` (the owner's API key), `settings.restore`'s `text` (a
-/// whole backup) and what is typed in a form of the Log's (`fields`, `text`) shown as `•••`: no log line, string interpolation, `dump` or XCTest failure message can print either,
-/// even by mistake.
+/// whole backup) and what is typed in a form of the Log's or of the programme's (`fields`, `text`) shown as `•••`: no log line,
+/// string interpolation, `dump` or XCTest failure message can print either, even by mistake.
 extension Intent: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
     /// The arguments that are never printed, whichever intent carries them.
     public static let secretArguments: Set<String> = ["secret"]
@@ -439,7 +470,7 @@ extension Intent: CustomStringConvertible, CustomDebugStringConvertible, CustomR
     var unprinted: Set<String> {
         switch self {
         case .settingsRestore: return Self.secretArguments.union(["text"])
-        case .logRead, .logSave: return Self.secretArguments.union(["fields", "text"])
+        case .logRead, .logSave, .programmeRead, .programmeAct: return Self.secretArguments.union(["fields", "text"])
         default: return Self.secretArguments
         }
     }
@@ -577,6 +608,10 @@ public struct IntentSignature: Equatable, Sendable {
         .init("workout.set", ["id": "string", "lift": "string", "set": "int", "seen": "int?", "load": "string?", "count": "string?", "value": "string?", "nonce": "string?"], timeout: 5),
         .init("workout.open", ["id": "string", "args": "{string}?"]),
         .init("workout.share", ["what": "string", "key": "string"]),
+        .init("programme.at", ["key": "string"]),
+        .init("programme.read", ["what": "string", "key": "string", "fields": "{string}?", "text": "string?"], timeout: 5),
+        .init("programme.act", ["id": "string", "value": "string?", "fields": "{string}?", "nonce": "string"], timeout: 5),
+        .init("programme.open", ["id": "string"]),
     ]
 
     public static func named(_ name: String) -> IntentSignature? { all.first { $0.name == name } }

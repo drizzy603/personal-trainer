@@ -41,10 +41,10 @@ public struct ShellContract: Equatable, Sendable {
     /// Contract v1.
     public static let current = 1
     /// The native pieces compiled into this binary: the chat, the native Coach tab, the native Log tab (build 67), the
-    /// native Progress tab (build 66), the native Settings tab (build 65), the native tab bar root and the native workout
-    /// (build 68). Build 67 had no `workout`, build 66 no `log` either, build 65 no `progress`, builds 61 to 64 no
+    /// native programme (build 69), the native Progress tab (build 66), the native Settings tab (build 65), the native tab bar
+    /// root and the native workout (build 68). Build 68 had no `programme`, build 67 no `workout` either, build 66 no `log`, build 65 no `progress`, builds 61 to 64 no
     /// `settings`, build 60 only `["coach"]` (their tests pass `screens:`).
-    public static let binaryScreens = ["coach", "coachHome", "log", "progress", "settings", "tabs", "workout"]
+    public static let binaryScreens = ["coach", "coachHome", "log", "programme", "progress", "settings", "tabs", "workout"]
 }
 
 /// The tab ids (contract 1.2): exactly the page's `currentTab` values, in the bar's order.
@@ -58,6 +58,10 @@ public enum ShellTabs {
     /// The native screens over the page that are no tab (build 68): the workout, a layer over the Log or a small bar over the
     /// tab bar on every tab. Each needs `log` alone (ShellPieces).
     public static let layers = ["workout"]
+
+    /// The native screens that are pages of the native tabs (build 69): the programme, held by whichever tab it was asked from,
+    /// in that tab's own stack. The page presents and dismisses none of them and sends them no model. Each needs `tabs` alone.
+    public static let pages = ["programme"]
 
     public static func isTab(_ id: String) -> Bool { ids.contains(id) }
 

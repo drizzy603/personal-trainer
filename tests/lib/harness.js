@@ -145,7 +145,7 @@ function startServer(html) {
 //                    'classic' or false: none, whatever STORE says. Default: process.env.STORE.
 // opts.storeCheck  — false skips the drift check at close (a spec that leaves a difference on purpose)
 // opts.shell       — the shell contract: 'none', 'inert', 'coach', 'inert61', 'coach61', 'tabs', 'tabsWeb', 'coach63',
-//                    'tabs63', 'off63', 'tabs65', 'tabs65web', 'tabs66', 'tabs66web', 'tabs67', 'tabs67web', 'tabs68', 'tabs68web' or a flag object (SHELLS, shellFlag below). Default for a native boot:
+//                    'tabs63', 'off63', 'tabs65', 'tabs65web', 'tabs66', 'tabs66web', 'tabs67', 'tabs67web', 'tabs68', 'tabs68web', 'tabs69', 'tabs69web' or a flag object (SHELLS, shellFlag below). Default for a native boot:
 //                    FP_SHELL_INERT=1 'inert61', FP_SHELL_INERT=60 'inert', else 'none'. Combines with opts.store.
 // opts.shellMethods — the TrovoShell methods the mock registers (default SHELL_METHODS['63'] for a flag that lists
 //                    features or names a shell of 63 or later, SHELL_METHODS['61'] for one whose binary names tabs,
@@ -219,7 +219,7 @@ async function boot(opts = {}) {
   }, { seed, native: !!opts.native, watchPending: opts.watchPending || [] });
   if (opts.init) await page.addInitScript(opts.init);
   if (shell) {
-    const methods = opts.shellMethods || SHELL_METHODS[is68(shell) ? '68' : is67(shell) ? '67' : is66(shell) ? '66' : is65(shell) ? '65' : is63(shell) ? '63' : is61(shell) ? '61' : '60'];
+    const methods = opts.shellMethods || SHELL_METHODS[is69(shell) ? '69' : is68(shell) ? '68' : is67(shell) ? '67' : is66(shell) ? '66' : is65(shell) ? '65' : is63(shell) ? '63' : is61(shell) ? '61' : '60'];
     await page.addInitScript(shellMock, { flag: shell, methods, rules: MOCK_RULES.toString(), args: messageArgs(), timeouts: intentTimeouts() });
   }
   if (opts.clock) await page.clock.install(opts.clock.time !== undefined ? { time: opts.clock.time } : {});
@@ -296,6 +296,8 @@ function run(name, fn) {
 //   'tabs67web' build 67's binary with native Log off (the policy file): tabs66's screens under shell '67';
 //   'tabs68'   build 68, tab root, everything on: tabs67 and the native workout;
 //   'tabs68web' build 68's binary with the native workout off (the policy file): tabs67's screens under shell '68';
+//   'tabs69'   build 69, tab root, everything on: tabs68 and the native programme;
+//   'tabs69web' build 69's binary with the native programme off (the policy file): tabs68's screens under shell '69';
 //   or a flag object {v, min, shell, screens, binary?, tabs?, features?, settings?, progress?, log?}.
 // The four 61 flags are JSON.parse of contract 2.1's canonical strings, kept verbatim (FPCore's ContractTests hold
 // the same strings). FP_SHELL_INERT=1 (tests/run.sh passes it) runs every native boot that names no shell as
@@ -342,6 +344,11 @@ const CANONICAL_68 = {
   tabs68: '{"binary":["coach","coachHome","log","progress","settings","tabs","workout"],"features":["stream"],"log":{"fields":["choice","date","describe","faces","link","moves","number","stepper","text","time"],"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"min":1,"progress":{"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"screens":["coach","coachHome","log","progress","settings","tabs","workout"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"68","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}',
   tabs68web: '{"binary":["coach","coachHome","log","progress","settings","tabs","workout"],"features":["stream"],"log":{"fields":["choice","date","describe","faces","link","moves","number","stepper","text","time"],"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"min":1,"progress":{"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"screens":["coach","coachHome","log","progress","settings","tabs"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"68","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}',
 };
+// Build 69's flags (the native programme): the piece's name among the screens is all it says.
+const CANONICAL_69 = {
+  tabs69: '{"binary":["coach","coachHome","log","programme","progress","settings","tabs","workout"],"features":["stream"],"log":{"fields":["choice","date","describe","faces","link","moves","number","stepper","text","time"],"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"min":1,"progress":{"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"screens":["coach","coachHome","log","programme","progress","settings","tabs","workout"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"69","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}',
+  tabs69web: '{"binary":["coach","coachHome","log","programme","progress","settings","tabs","workout"],"features":["stream"],"log":{"fields":["choice","date","describe","faces","link","moves","number","stepper","text","time"],"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"min":1,"progress":{"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"screens":["coach","coachHome","log","progress","settings","tabs","workout"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"69","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}',
+};
 const SHELLS = {
   none: null,
   inert: { v: 1, min: 1, shell: '60', screens: [], binary: ['coach'] },
@@ -361,9 +368,11 @@ const SHELLS = {
   tabs67web: JSON.parse(CANONICAL_67.tabs67web),
   tabs68: JSON.parse(CANONICAL_68.tabs68),
   tabs68web: JSON.parse(CANONICAL_68.tabs68web),
+  tabs69: JSON.parse(CANONICAL_69.tabs69),
+  tabs69web: JSON.parse(CANONICAL_69.tabs69web),
 };
 // The TrovoShell methods each binary registers (CapApp/TrovoShellPlugin.swift pluginMethods; contract 3.1). v1 grows
-// by additions: the first 11 of 61's are 60's, the first 14 of 63's are 61's (62 and 64 to 68 added none).
+// by additions: the first 11 of 61's are 60's, the first 14 of 63's are 61's (62 and 64 to 69 added none).
 const SHELL_METHODS = {
   '60': ['hello', 'bootDone', 'present', 'dismiss', 'model', 'toast', 'confirm', 'log', 'status', 'reset', 'visibility'],
   '61': ['hello', 'bootDone', 'present', 'dismiss', 'model', 'toast', 'confirm', 'log', 'status', 'reset', 'visibility',
@@ -375,6 +384,7 @@ SHELL_METHODS['65'] = SHELL_METHODS['63'].slice();
 SHELL_METHODS['66'] = SHELL_METHODS['63'].slice();
 SHELL_METHODS['67'] = SHELL_METHODS['63'].slice();
 SHELL_METHODS['68'] = SHELL_METHODS['63'].slice();
+SHELL_METHODS['69'] = SHELL_METHODS['63'].slice();
 // A build 61 flag: its binary names tabs.
 function is61(flag) { return !!(flag && Array.isArray(flag.binary) && flag.binary.indexOf('tabs') >= 0); }
 // A build 63 binary's flag: it lists features (['stream'], or none on), or its shell is 63 or later (the stream off).
@@ -387,6 +397,8 @@ function is66(flag) { return !!(flag && Array.isArray(flag.binary) && flag.binar
 function is67(flag) { return !!(flag && Array.isArray(flag.binary) && flag.binary.indexOf('log') >= 0); }
 // A build 68 binary's flag: its binary names workout (on or off).
 function is68(flag) { return !!(flag && Array.isArray(flag.binary) && flag.binary.indexOf('workout') >= 0); }
+// A build 69 binary's flag: its binary names programme (on or off).
+function is69(flag) { return !!(flag && Array.isArray(flag.binary) && flag.binary.indexOf('programme') >= 0); }
 // intents.json's page-to-shell messages and their args, which the mock checks every call's options against.
 const INTENTS_JSON = path.join(ROOT, 'ios', 'App', 'FPKit', 'Tests', 'FPCoreTests', 'intents.json');
 let _messageArgs = null;
@@ -454,16 +466,18 @@ function BASE_PAGE() {
 // The shell's rules, written once (contract 2.2, 3.2, 3.4, 8.1, 10.3): a self-contained function with no page or Node
 // globals. The page's mock runs it (shellMock evaluates its source) and Node gets it from the exports, so a shared
 // table (Fixtures/shell/negotiation.json, plan task P13) can drive the very rules the page specs boot under.
-// MOCK_RULES() returns {TAB_IDS, OVER_PAGE, LAYERS, depend, hello, barH, covers, funnel, fallBack}.
+// MOCK_RULES() returns {TAB_IDS, OVER_PAGE, LAYERS, PAGES, depend, hello, barH, covers, funnel, fallBack}.
 function MOCK_RULES() {
   var TAB_IDS = ['log', 'progress', 'coach', 'settings'];
   var OVER_PAGE = ['log', 'progress', 'settings'];   // the tabs a native screen can take over the page (FPCore ShellTabs.overPage)
   var LAYERS = ['workout'];   // native screens over the page that are no tab (FPCore ShellTabs.layers): the workout, over Log or small over the bar
+  var PAGES = ['programme'];   // what every native tab can hold as a page of its own (FPCore ShellTabs.pages): never presented
   var SMALL = 56;   // what the small bar takes above the tab bar: its own 48 and the 8 between them
   var has = function (l, x) { return Array.isArray(l) && l.indexOf(x) >= 0; };
   // The dependency rule: which of `base` stay on under the root (live: a tab root that has not fallen back). tabs iff
   // a live tab root; coachHome iff tabs and coach; coach under a live tab root iff coachHome, else alone; a
-  // tab over the page (settings, build 65; progress, build 66; log, build 67) iff tabs; a layer (workout, build 68) iff log, and nothing needs one.
+  // tab over the page (settings, build 65; progress, build 66; log, build 67) iff tabs; a layer (workout, build 68) iff log; a page of the native tabs
+  // (programme, build 69) iff tabs; nothing needs one of these.
   // Other names (a spec's own screens) pass through.
   function depend(base, live) {
     base = Array.isArray(base) ? base : [];
@@ -472,6 +486,7 @@ function MOCK_RULES() {
     on.coach = live ? has(base, 'coach') && on.coachHome : has(base, 'coach');
     OVER_PAGE.forEach(function (t) { on[t] = has(base, t) && on.tabs; });
     LAYERS.forEach(function (t) { on[t] = has(base, t) && on.log; });
+    PAGES.forEach(function (t) { on[t] = has(base, t) && on.tabs; });
     return base.filter(function (p) { return Object.prototype.hasOwnProperty.call(on, p) ? on[p] : true; });
   }
   // hello: flag (this document's), req (the page's {v, page, screens}), o {live, off}: whether the scene's root is a
@@ -538,7 +553,7 @@ function MOCK_RULES() {
     return { moved: true, seq: seq, msgs: msgs };
   }
   // The fallback's messages (10.3), in order: screens.off for a live chat (with the composer's draft) and a live Coach
-  // tab, then each live tab over the page and each live layer (each why 'needs'), then screens.off tabs with the fallback's why unless the page asked (dismiss tabs), then
+  // tab, then each live tab over the page, each live layer and page (each why 'needs'), then screens.off tabs with the fallback's why unless the page asked (dismiss tabs), then
   // shell.covered off when it was on. s {why, live: [pieces live under the tab root], pageAsked, covered, draft,
   // linked}: a document that has not said hello (linked false) hears none of them, only the rule changes (FPCore's
   // LinkState.fallBack; its hello's reply tells it, negotiated on the classic rule).
@@ -549,12 +564,12 @@ function MOCK_RULES() {
       out.push(['screens.off', typeof s.draft === 'string' && s.draft ? { screen: 'coach', why: 'needs', draft: s.draft } : { screen: 'coach', why: 'needs' }]);
     }
     if (has(s.live, 'coachHome')) out.push(['screens.off', { screen: 'coachHome', why: 'needs' }]);
-    OVER_PAGE.concat(LAYERS).forEach(function (t) { if (has(s.live, t)) out.push(['screens.off', { screen: t, why: 'needs' }]); });
+    OVER_PAGE.concat(LAYERS, PAGES).sort().forEach(function (t) { if (has(s.live, t)) out.push(['screens.off', { screen: t, why: 'needs' }]); });   // the binary's order
     if (!s.pageAsked) out.push(['screens.off', { screen: 'tabs', why: s.why }]);
     if (s.covered) out.push(['shell.covered', { on: false }]);
     return out;
   }
-  return { TAB_IDS: TAB_IDS, OVER_PAGE: OVER_PAGE, LAYERS: LAYERS, depend: depend, hello: hello, barH: barH, covers: covers, funnel: funnel, fallBack: fallBack };
+  return { TAB_IDS: TAB_IDS, OVER_PAGE: OVER_PAGE, LAYERS: LAYERS, PAGES: PAGES, depend: depend, hello: hello, barH: barH, covers: covers, funnel: funnel, fallBack: fallBack };
 }
 
 // Runs in the page before its scripts: the flag the shell injects at document start, and TrovoShell with the
@@ -758,7 +773,7 @@ function shellMock(arg) {
   };
   function fallBackNow(why, o) {
     o = o || {};
-    const livePieces = (doc.negotiated || []).filter((p) => (p === 'coach' || p === 'coachHome' || over(p)) && doc.off.indexOf(p) < 0);
+    const livePieces = (doc.negotiated || []).filter((p) => (p === 'coach' || p === 'coachHome' || over(p) || R.PAGES.indexOf(p) >= 0) && doc.off.indexOf(p) < 0);
     const msgs = R.fallBack({ why, live: livePieces, pageAsked: !!o.pageAsked, covered: doc.covered,
       draft: window.__fpShell.composer, linked: doc.negotiated !== null });
     scene.fellBack = { why, at: Date.now() };
@@ -873,7 +888,7 @@ function shellMock(arg) {
     // Each piece's own reason first; a piece whose own checks pass is off only for another, with what it needs, as
     // FPCore's Pieces.resolve has it (negotiation.json's resolve rows): tabs needs the root under any root that is not
     // a live tab root (a classic one, or a tab root that fell back); coachHome needs tabs on and coach's own checks
-    // passing, naming each it lacks; coach under a live tab root needs coachHome on; a tab over the page needs tabs on, a layer log.
+    // passing, naming each it lacks; coach under a live tab root needs coachHome on; a tab over the page and a page of the tabs need tabs on, a layer log.
     const why = {};
     if (typeof ios === 'number' && ios < 26) why.tabs = { off: 'os' };
     else if (!scene.switches.tabs) why.tabs = { off: 'device' };
@@ -887,7 +902,7 @@ function shellMock(arg) {
         why[s] = { off: 'needs', needs: [why.tabs && 'tabs', own('coach') && 'coach'].filter(Boolean) };
       } else if (s === 'coach' && live() && why.coachHome) why[s] = { off: 'needs', needs: ['coachHome'] };
     });
-    OVER.forEach((s) => {
+    OVER.concat(R.PAGES).forEach((s) => {
       if (own(s)) why[s] = { off: own(s) };
       else if (R.LAYERS.indexOf(s) >= 0) { if (why.log || !baseOn('log')) why[s] = { off: 'needs', needs: ['log'] }; }
       else if (why.tabs) why[s] = { off: 'needs', needs: ['tabs'] };
@@ -947,7 +962,7 @@ function shellMock(arg) {
   function present(a) {
     if (!v61) return Promise.resolve({});
     const s = a && a.screen;
-    if (s === 'tabs') return refusal('not-presentable: tabs is the root, never presented');
+    if (s === 'tabs' || R.PAGES.indexOf(s) >= 0) return refusal('not-presentable: ' + s + ' is never presented');
     if (s === 'coachHome') {
       if (!live()) return refusal('not-presentable: no live tab root');
       if (!doc.homeModel) return refusal('no coachHome model to open on');
@@ -1316,4 +1331,4 @@ function shellMock(arg) {
   (arg.methods || []).forEach((n) => { window.Capacitor.Plugins.TrovoShell[n] = n === 'coachFetch' ? methodCb(n) : method(n); });
 }
 
-module.exports = { boot, assert, run, SEED, SHELLS, SHELL_METHODS, CANONICAL_61, CANONICAL_63, CANONICAL_65, CANONICAL_66, CANONICAL_67, CANONICAL_68, MOCK_RULES, BASE_PAGE, shellFlag, is63, messageArgs, intentTimeouts };
+module.exports = { boot, assert, run, SEED, SHELLS, SHELL_METHODS, CANONICAL_61, CANONICAL_63, CANONICAL_65, CANONICAL_66, CANONICAL_67, CANONICAL_68, CANONICAL_69, MOCK_RULES, BASE_PAGE, shellFlag, is63, messageArgs, intentTimeouts };

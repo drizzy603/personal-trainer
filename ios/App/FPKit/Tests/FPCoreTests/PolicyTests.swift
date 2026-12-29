@@ -36,7 +36,7 @@ final class PolicyTests: XCTestCase {
     /// Build 61's pieces (contract 10.6): known screens, so an unreadable value makes the file bad; absent means on; the
     /// two files the owner publishes read as they say.
     func testBuild61Pieces() throws {
-        XCTAssertEqual(Policy.knownScreens, ["coach", "coachHome", "log", "progress", "settings", "tabs", "workout"])
+        XCTAssertEqual(Policy.knownScreens, ["coach", "coachHome", "log", "programme", "progress", "settings", "tabs", "workout"])
         XCTAssertEqual(try parse("bad/tabs-maybe.json").failureValue, .badValue("screens.tabs"))
         XCTAssertEqual(try parse("bad/coachHome-maybe.json").failureValue, .badValue("screens.coachHome"))
         let before = try parse("good/m2-before-upload.json").get()

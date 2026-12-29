@@ -135,9 +135,9 @@ serial('build 60\'s binary: no tab bar row; the chat\'s row, sheet, Try again (c
     'the row and sheet say what spec 118\'s C5 reads: ' + J([b.row, b.retry]));
   assert(J(b.reset) === '[{"screen":"coach"}]' && J(a.reset) === J(b.reset), 'Try again resets coach alone, as before: ' + J([a.reset, b.reset]));
   assert(!b.tabsRow && !b.tabsSheet && J(b.ids61) === '[]', 'no tab bar row or sheet and no 61 id under build 60\'s binary: ' + J(b));
-  // The keys added since the base page, each with its lists. Build 65's own switch, build 66's and 67's join the names (as the
+  // The keys added since the base page, each with its lists. Build 65's own switch and those of build 66 to 69 join the names (as the
   // Native Coach's is there), in no backup list; the day the body goal was set (web 20261223-74) stands beside the goal in both.
-  a.keys.names.push('kt_native_settings_off', 'kt_native_progress_off', 'kt_native_log_off', 'kt_native_workout_off');
+  a.keys.names.push('kt_native_settings_off', 'kt_native_progress_off', 'kt_native_log_off', 'kt_native_workout_off', 'kt_native_programme_off');
   for (const l of [a.keys.backup, a.keys.names]) { assert(l.includes('kt_bw_goal'), 'the goal is in the list'); l.splice(l.indexOf('kt_bw_goal') + 1, 0, 'kt_bw_goal_set'); }
   assert(J(a.keys) === J(b.keys), 'BACKUP_KEYS and RAW_STRING_KEYS equal the base page\'s, _FP_KEY_NAMES too, but for the keys added since: ' + J([a.keys, b.keys]));
   assert(!b.keys.backup.concat(b.keys.raw, b.keys.names).some((k) => /tabs?_?(bar|switch|off|root)|native_tab/.test(k)), 'no tab bar key: ' + J(b.keys));
@@ -1084,6 +1084,84 @@ serial('build 68: the Native workout row right after Native Log\'s, only under a
     try {
       await ready(old);
       const r = await ev(old, async () => { await __again(); openNativeWorkoutSheet(); return [!!document.getElementById('fp-wk-row'), !!document.getElementById('fpWkOverlay'), /Native workout/.test(document.getElementById('screen').textContent), /nativeworkout|about\.workout/.test(JSON.stringify(_settingsModel(0)))]; });
+      assert(J(r) === '[false,false,false,false]', shell + ': nothing of it: ' + J(r));
+    } finally { await old.close(); }
+  }
+});
+
+// ── Build 69: the native programme ──────────────────────────────────────────────────────────────────────────────────
+// The same row, sheet and page once more. It is a page of the tab it was asked from: its switch presents and dismisses
+// nothing, and it needs the tab bar alone.
+const ST69 = (programme, more, tabs) => { const s = ST68(null, more, tabs); s.shell = '69'; s.screens.programme = programme || piece({ live: true }); return s; };
+const PG_LINES = [
+  ['iOS below 26, whatever else', ST69(OFF('needs', { needs: ['tabs'], canReset: true }), { root: 'classic' }, OFF('os')), 'Off: needs iOS 26 or later', 'Off',
+    ['The native programme needs the iPhone’s own tab bar, which needs iOS 26 or later, so on this iPhone the app shows its web programme.'], false, false],
+  ['the policy file', ST69(OFF('policy')), 'Off by the policy file', 'Off',
+    ['The app’s remote switch has the native programme off for now. It comes back from the next launch after the switch does.'], true, false],
+  ['a crash', ST69(OFF('crash', { why: 'programme marker', at: AT, canReset: true })), 'Off: the app closed with it open', 'Off',
+    ['The app closed while the native programme was open (found today ', '), so this version of the app shows its web programme. Nothing was lost.'], true, true],
+  ['failures', ST69(OFF('breaker', { trip: 'failures', at: AT, canReset: true })), 'Paused: calls kept failing', 'Paused',
+    ['Calls between the page and the native programme failed several times in a row (today ', '), so this version shows the web programme.'], true, true],
+  ['this page build', ST69(OFF('page', { canReset: true })), 'Off: this version of the page doesn’t use it', 'Off',
+    ['The page the app is running leaves the native programme out, so the app shows its web programme. A newer page brings it back.'], true, true],
+  ['the tab bar off', ST69(OFF('needs', { needs: ['tabs'] }), {}, OFF('policy')), 'Off: the native tab bar is off', 'Off',
+    ['The native programme needs the iPhone’s own tab bar. It comes back with it.'], true, false],
+  ['on again, not yet up', ST69(piece()), 'Back from the next launch', 'Off', ['The native programme is on again from the next time the app starts.'], true, false],
+  ['nothing fits', ST69(OFF('gone')), 'Not available now · the app shows its web programme', 'Off', null, true, false],
+];
+const PG_READ = SET_READ.replace(/fp-set-/g, 'fp-pg-').replace(/fpSetHead/g, 'fpPgHead').replace('openNativeSettingsSheet', 'openNativeProgrammeSheet');
+const PG_ON = 'Native programme Uses the iPhone’s own programme screen whenever it can On', PG_OFF = 'Native programme Off on this iPhone · the app shows its web programme Off';
+
+serial('build 69: the Native programme row right after Native workout\'s, only under a binary with the piece; every state\'s line, pill, note, switch and Try again (programme alone) in the web sheet, and the same line and value in native Settings with its own page; its switch acts at once both ways and moves nothing on the glass', async () => {
+  const app = await pageBoot('tabs69web', { init: PG_READ });
+  try {
+    await ready(app);
+    const out = await ev(app, async (LINES) => {
+      const r = { lines: [] };
+      for (const [name, st] of LINES) { await __again(st); const s = await __open(); closeNativeProgrammeSheet(); r.lines.push([name, s]); }
+      const rows = [...document.querySelectorAll('.settings-row')], i = rows.findIndex((x) => x.id === 'fp-pg-row');
+      r.around = [rows[i - 1].id, rows[i].querySelector('.settings-row-title').textContent, rows[i + 1].querySelector('.settings-row-title').textContent];
+      return r;
+    }, PG_LINES);
+    PG_LINES.forEach(([name, , line, pill, note, sw, retry], i) => {
+      const g = out.lines[i][1];
+      assert(J(g.row) === J([line, pill]) && g.head === line && near(g.note, note), name + ': ' + J(g));
+      assert(g.sw === (sw ? PG_ON : null) && g.retry === (retry ? 'Try the native programme again Back from the next launch ›' : null), name + ', the switch and Try again: ' + J(g));
+    });
+    assert(J(out.around) === J(['fp-wk-row', 'Native programme', 'Error log']), 'its place: ' + J(out.around));
+    const again = await ev(app, async (st) => {
+      await __again(st); await __open(); const n = __fpShell.of('reset').length; document.getElementById('fp-pg-retry').click(); await __w(60);
+      const o = document.getElementById('fpPgOverlay'), d = o.querySelector('.kt-sheet');
+      return { toast: __fpShell.of('toast').map((x) => x.text).pop(), reset: __fpShell.of('reset').slice(n), title: __txt('#fpPgTitle'), role: d.getAttribute('role'), by: d.getAttribute('aria-labelledby'), focus: document.activeElement.id, text: o.innerText.replace(/\s+/g, ' ') };
+    }, PG_LINES[2][1]);
+    assert(again.toast === 'The native programme is back from the next launch' && J(again.reset) === '[{"screen":"programme"}]', 'Try again: ' + J(again));
+    assert(again.title === 'Native programme' && again.role === 'dialog' && again.by === 'fpPgTitle' && again.focus === 'fpPgTitle'
+      && again.text.indexOf('The programme, drawn by the iPhone. The app works the same either way: its web programme shows whenever the native one is off. NATIVE PROGRAMME') > 0, 'the sheet: ' + J(again));
+  } finally { await app.close(); }
+  const live = await pageBoot('tabs69', { init: PG_READ });
+  try {
+    await ready(live);
+    await ev(live, () => { switchTab('settings'); }); await live.page.waitForTimeout(80);
+    const row = () => ev(live, () => { const m = _settingsModel(0), x = m.sections.reduce((a, s) => a.concat(s.rows), []), i = x.findIndex((r) => r.id === 'about.programme'), p = m.pages.filter((q) => q.id === 'nativeprogramme')[0];
+      return { after: x[i - 1].id, title: x[i].title, sub: x[i].sub || '', value: x[i].value, page: x[i].page, rows: p.sections.reduce((a, s) => a.concat(s.rows), []).map((r) => r.id + (r.kind === 'note' ? ' ' + r.text : '')), web: document.getElementById('fp-pg-sub').textContent }; });
+    let r = await row();
+    const ROWS = ['nativeprogramme.switch', 'nativeprogramme.note The programme, drawn by the iPhone. The web programme shows whenever it is off.', 'nativeprogramme.check'];
+    assert(J(r) === J({ after: 'about.workout', title: 'Native programme', sub: '', value: 'On', page: 'nativeprogramme', rows: ROWS, web: 'On · the iPhone’s own programme screen' }), 'on: ' + J(r));
+    const words = await ev(live, () => { const s = _fpSetState('programme'); return [s.line, s.pill, s.note]; });
+    assert(J(words) === J(['On · the iPhone’s own programme screen', 'On', 'The iPhone draws your programme and what changes it.']), 'its words: ' + J(words));
+    const act = (value) => ev(live, async (value) => { const n = __fpShell.calls.length, a = await FPScreens.call('settings.act', { id: 'nativeprogramme.switch', value }); await __w(120); return [a, localStorage.getItem('kt_native_programme_off'), __fpShell.calls.slice(n).filter((c) => /^(present|dismiss)$/.test(c[0])).length, __fpShell.of('toast').map((t) => t.text).pop(), _fpTabWanted('programme')]; }, value);
+    r = await act('off'); assert(J(r) === '[{"ok":true},"1",0,"Native programme off",false]', 'off: ' + J(r));
+    r = await row(); assert(r.value === 'Off' && r.sub === '' && r.web === 'Off on this iPhone', 'its row then: ' + J(r));
+    r = await act('on'); assert(J(r) === '[{"ok":true},null,0,"Native programme on",true]', 'and on: ' + J(r));
+    r = await ev(live, () => __open()); assert(r.head === 'On · the iPhone’s own programme screen' && r.sw === PG_ON, 'the web sheet, live: ' + J(r));
+    r = await ev(live, async () => { document.getElementById('fp-pg-switch').click(); await __w(80); return [__set().head, __set().sw, _fpTabWanted('programme'), _fpUp('settings')]; });
+    assert(J(r) === J(['Off on this iPhone', PG_OFF, false, true]), 'its switch: ' + J(r));
+  } finally { await live.close(); }
+  for (const shell of ['tabs68', 'tabs66', 'inert']) {
+    const old = await pageBoot(shell);
+    try {
+      await ready(old);
+      const r = await ev(old, async () => { await __again(); openNativeProgrammeSheet(); return [!!document.getElementById('fp-pg-row'), !!document.getElementById('fpPgOverlay'), /Native programme/.test(document.getElementById('screen').textContent), /nativeprogramme|about\.programme/.test(JSON.stringify(_settingsModel(0)))]; });
       assert(J(r) === '[false,false,false,false]', shell + ': nothing of it: ' + J(r));
     } finally { await old.close(); }
   }

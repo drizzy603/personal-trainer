@@ -66,6 +66,10 @@ final class IntentTests: XCTestCase {
         .workoutSet(id: "fix", lift: "Bench Press", set: 1, seen: 2, load: "190", count: "5", value: "8", nonce: "n6"),
         .workoutOpen(id: "cues:Bench Press", args: ["at": "note"]),
         .workoutShare(what: "workout", key: "1797874925000"),
+        .programmeAt(key: "pg:plan:3/Push"),
+        .programmeRead(what: "lift", key: "3/Push/Bench Press", fields: ["load": "190", "same": "on"], text: "press"),
+        .programmeAct(id: "save:3/Push/Bench Press", value: "0", fields: ["load": "190", "for": "week"], nonce: "n7"),
+        .programmeOpen(id: "coach:Arms"),
     ]
 
     /// Build 61's nine, after `screens.off`, in contract 4.1's order.
@@ -81,8 +85,11 @@ final class IntentTests: XCTestCase {
     /// Build 67's seven, after them.
     static let build67 = ["log.snapshot", "log.at", "log.read", "log.act", "log.save", "log.open", "log.share"]
 
-    /// Build 68's seven, last.
+    /// Build 68's seven, after them.
     static let build68 = ["workout.snapshot", "workout.at", "workout.read", "workout.act", "workout.set", "workout.open", "workout.share"]
+
+    /// Build 69's four, last.
+    static let build69 = ["programme.at", "programme.read", "programme.act", "programme.open"]
 
     /// The acceptance check of C4: intent names and arguments equal intents.json.
     func testIntentNamesAndArgumentsEqualIntentsJSON() throws {
@@ -90,8 +97,8 @@ final class IntentTests: XCTestCase {
         XCTAssertEqual(file["contract"]?.int, 1, "contract v1")
         let listed = try XCTUnwrap(file["intents"]?.array)
         XCTAssertEqual(listed.compactMap { $0["name"]?.string }, IntentSignature.all.map(\.name), "names, in the same order")
-        XCTAssertEqual(IntentSignature.all.count, 56)
-        XCTAssertEqual(Array(IntentSignature.all.map(\.name).suffix(35)), ["screens.off"] + Self.build61 + Self.build65 + Self.build66 + Self.build67 + Self.build68)
+        XCTAssertEqual(IntentSignature.all.count, 60)
+        XCTAssertEqual(Array(IntentSignature.all.map(\.name).suffix(39)), ["screens.off"] + Self.build61 + Self.build65 + Self.build66 + Self.build67 + Self.build68 + Self.build69)
         XCTAssertEqual(Self.build65.map { IntentSignature.named($0)?.timeout }, [5, 2, 2, 2, 2, 15])
         XCTAssertEqual(IntentSignature.named("settings.act")?.args.map(\.spec), ["string", "string?"])
         XCTAssertEqual(IntentSignature.named("settings.page")?.args.map(\.spec), ["[string]"])
@@ -110,6 +117,9 @@ final class IntentTests: XCTestCase {
                        [[], ["size string"], ["what string", "key string"], ["id string", "value string?"],
                         ["id string", "lift string", "set int", "seen int?", "load string?", "count string?", "value string?", "nonce string?"],
                         ["id string", "args {string}?"], ["what string", "key string"]])
+        XCTAssertEqual(Self.build69.map { IntentSignature.named($0)?.timeout }, [2, 5, 5, 2], "a press is done and written before it is answered")
+        XCTAssertEqual(Self.build69.map { IntentSignature.named($0)?.args.map { $0.name + " " + $0.spec } },
+                       [["key string"], ["what string", "key string", "fields {string}?", "text string?"], ["id string", "value string?", "fields {string}?", "nonce string"], ["id string"]])
         XCTAssertEqual(IntentSignature.named("coachHome.snapshot")?.timeout, 5)
         for n in Self.build61 where n != "coachHome.snapshot" { XCTAssertEqual(IntentSignature.named(n)?.timeout, 2, n) }
         XCTAssertEqual(IntentSignature.named("tabs.select")?.args.map(\.spec), ["string", "int", "bool?"])
@@ -222,10 +232,11 @@ final class IntentTests: XCTestCase {
         XCTAssertEqual(Intent.coachHomeSetKey(secret: "s").screen, "coachHome")
         XCTAssertEqual(Intent.tabsSelect(tab: "log", seq: 1, again: nil).screen, "tabs")
         XCTAssertEqual(Intent.tabsBar(BarMetrics(h: 49, safe: 0, rev: 1)).screen, "tabs")
-        for i in Self.samples.dropLast(19).suffix(6) { XCTAssertEqual(i.screen, "settings", "\(i.name) counts for settings alone") }
-        for i in Self.samples.dropLast(14).suffix(5) { XCTAssertEqual(i.screen, "progress", "\(i.name) counts for progress alone") }
-        for i in Self.samples.dropLast(7).suffix(7) { XCTAssertEqual(i.screen, "log", "\(i.name) counts for the log alone") }
-        for i in Self.samples.suffix(7) { XCTAssertEqual(i.screen, "workout", "\(i.name) counts for the workout alone") }
+        for i in Self.samples.dropLast(23).suffix(6) { XCTAssertEqual(i.screen, "settings", "\(i.name) counts for settings alone") }
+        for i in Self.samples.dropLast(18).suffix(5) { XCTAssertEqual(i.screen, "progress", "\(i.name) counts for progress alone") }
+        for i in Self.samples.dropLast(11).suffix(7) { XCTAssertEqual(i.screen, "log", "\(i.name) counts for the log alone") }
+        for i in Self.samples.dropLast(4).suffix(7) { XCTAssertEqual(i.screen, "workout", "\(i.name) counts for the workout alone") }
+        for i in Self.samples.suffix(4) { XCTAssertEqual(i.screen, "programme", "\(i.name) counts for the programme alone, never for the tab it stands in") }
         // the one intent that takes as long as the Coach does; every other waits its turn
         for i in Self.samples { XCTAssertFalse(i.waits, i.name) }
         let fill = Intent.logRead(what: "fill", key: "activity:CrossFit", fields: nil, text: "Fran in 6:40")
@@ -285,6 +296,10 @@ final class IntentTests: XCTestCase {
         assertNeverPrinted("log.read", "text") { .logRead(what: "fill", key: "activity:CrossFit", fields: nil, text: $0) }
         let save = Intent.logSave(key: "run", fields: ["notes": "knee again"], nonce: "n1")
         XCTAssertEqual(save.description, #"log.save {"fields":"•••","key":"run","nonce":"n1"}"#)
+        // what is typed about a lift, too: its load, its name in a search
+        assertNeverPrinted("programme.read", "text") { .programmeRead(what: "choose", key: "add:3/Push", fields: nil, text: $0) }
+        XCTAssertEqual(Intent.programmeAct(id: "add:3/Push", value: "Dips", fields: ["load": "45"], nonce: "n1").description,
+                       #"programme.act {"fields":"•••","id":"add:3/Push","nonce":"n1","value":"Dips"}"#)
         XCTAssertEqual(save.arguments["fields"], ["notes": "knee again"])
     }
 

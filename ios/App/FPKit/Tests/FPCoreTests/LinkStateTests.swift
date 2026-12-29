@@ -444,7 +444,7 @@ final class LinkStateTests: XCTestCase {
     private let all = NegotiationTable.build61
     private let shell65 = ShellContract(shell: "65", screens: NegotiationTable.build65)
     /// Every piece the rule knows, for the shared table's rows.
-    private let shell68 = ShellContract(shell: "68", screens: ShellPieces.all)
+    private let shell69 = ShellContract(shell: "69", screens: ShellPieces.all)
     private let shell67 = ShellContract(shell: "67", screens: NegotiationTable.build67)
     private let shell66 = ShellContract(shell: "66", screens: NegotiationTable.build66)
     private let every = ShellPieces.all
@@ -468,8 +468,8 @@ final class LinkStateTests: XCTestCase {
         linked(shell67, naming: NegotiationTable.build67, base: NegotiationTable.build67, tabsRoot: true)
     }
 
-    private func linked68(base: [String] = ShellPieces.all, tabsRoot: Bool = true) -> LinkState {
-        linked(shell68, naming: every, base: base, tabsRoot: tabsRoot)
+    private func linked69(base: [String] = ShellPieces.all, tabsRoot: Bool = true) -> LinkState {
+        linked(shell69, naming: every, base: base, tabsRoot: tabsRoot)
     }
 
     private func linked(_ shell: ShellContract, naming screens: [String], base: [String], tabsRoot: Bool) -> LinkState {
@@ -506,7 +506,7 @@ final class LinkStateTests: XCTestCase {
             let os = try XCTUnwrap(row["os"]?.int, tag)
             let root = try XCTUnwrap(row["root"]?.string, tag)
             let want = try XCTUnwrap(row["want"], tag)
-            var s = LinkState(shell: shell68)
+            var s = LinkState(shell: shell69)
             if root == "tabs" { s.adoptTabRoot() }
             _ = s.documentStarted(pageBuild: "P1", at: t0)
             let deviceOff = Set(every).subtracting(base)
@@ -564,7 +564,7 @@ final class LinkStateTests: XCTestCase {
             let live = NegotiationTable.strings(row["live"])
             let event = try XCTUnwrap(row["event"], tag)
             let want = try XCTUnwrap(row["want"], tag)
-            var s = linked68(base: live, tabsRoot: root == "tabs")
+            var s = linked69(base: live, tabsRoot: root == "tabs")
             XCTAssertEqual(s.liveScreens, live, "\(tag): set up")
             var fx: [LinkEffect] = []
             if let piece = event["trip"]?.string {
@@ -573,7 +573,8 @@ final class LinkStateTests: XCTestCase {
                     : piece == "settings" ? .settingsAct(id: "workout.weight", value: "kg")
                     : piece == "progress" ? .progressAct(id: "week", value: "5")
                     : piece == "log" ? .logAct(id: "resume", value: nil)
-                    : piece == "workout" ? .workoutAct(id: "rest.skip", value: "1797874925000") : .coachStop
+                    : piece == "workout" ? .workoutAct(id: "rest.skip", value: "1797874925000")
+                    : piece == "programme" ? .programmeAct(id: "off:3/Push/Cable Fly", value: nil, fields: nil, nonce: "n1") : .coachStop
                 XCTAssertEqual(own.screen, piece, tag)
                 for i in 0 ..< 3 { fx += s.intentFinished(own, boot: "b1", outcome: .failed(.page("exception")), at: t0 + 2 + Double(i)) }
             } else if event["tripShell"]?.bool == true {
@@ -610,7 +611,7 @@ final class LinkStateTests: XCTestCase {
             let why = try XCTUnwrap(row["why"]?.string.flatMap(FellBackWhy.init(rawValue:)), tag)
             let pageAsked = try XCTUnwrap(row["pageAsked"]?.bool, tag)
             let want = try XCTUnwrap(row["want"], tag)
-            var s = LinkState(shell: shell68)
+            var s = LinkState(shell: shell69)
             if root == "tabs" { s.adoptTabRoot() }
             _ = s.documentStarted(pageBuild: "P1", at: t0)
             let hello = HelloRequest(v: 1, page: "P1", screens: every, boot: "b1")
@@ -804,20 +805,35 @@ final class LinkStateTests: XCTestCase {
     /// Build 68: the workout counts for itself alone, the native Log under it stays; what the page refuses is an answer.
     func testThreeFailuresOfTheWorkoutLeaveTheLogLive() {
         let set = Intent.workoutSet(id: "log", lift: "Bench Press", set: 0, seen: nil, load: nil, count: nil, value: nil, nonce: "n1")
-        var s = linked68()
+        var s = linked69()
         var fx: [LinkEffect] = []
         for i in 0 ..< 3 { fx = s.intentFinished(set, boot: "b1", outcome: .failed(.timeout), at: t0 + 2 + Double(i)) }
         XCTAssertEqual(offs(fx).map(\.description), ["workout failures"])
-        XCTAssertEqual(s.liveScreens, NegotiationTable.build67)
-        var m = linked68()
+        XCTAssertEqual(s.liveScreens, every.filter { $0 != "workout" })
+        var m = linked69()
         for rev in 1 ... 3 { fx = m.modelReceived(screen: "workout", rev: rev, boot: nil, decoded: false, at: t0 + 2).effects }
         XCTAssertEqual(offs(fx).map(\.description), ["workout failures"])
-        XCTAssertEqual(m.liveScreens, NegotiationTable.build67)
-        var r = linked68()
+        XCTAssertEqual(m.liveScreens, every.filter { $0 != "workout" })
+        var r = linked69()
         for (i, why) in ["off", "stale", "busy", "invalid", "failed"].enumerated() {
             _ = r.intentFinished(set, boot: "b1", outcome: .refused(why), at: t0 + 2 + Double(i))
         }
         XCTAssertEqual(r.liveScreens, every)
+    }
+
+    /// Build 69: the programme counts for itself alone, whichever tab it stands in; what the page refuses is an answer.
+    func testThreeFailuresOfTheProgrammeLeaveTheTabItStandsInLive() {
+        let calls: [Intent] = [.programmeRead(what: "plan", key: "", fields: nil, text: nil), .programmeAct(id: "off:3/Push/Cable Fly", value: nil, fields: nil, nonce: "n1"), .programmeOpen(id: "nextround"), .programmeAt(key: "")]
+        for call in calls {
+            var s = linked69()
+            var fx: [LinkEffect] = []
+            for i in 0 ..< 3 { fx = s.intentFinished(call, boot: "b1", outcome: .failed(.timeout), at: t0 + 2 + Double(i)) }
+            XCTAssertEqual(offs(fx).map(\.description), ["programme failures"], call.name)
+            XCTAssertEqual(s.liveScreens, NegotiationTable.build68, call.name)
+            var r = linked69()
+            for (i, why) in ["off", "stale", "busy", "invalid", "failed"].enumerated() { _ = r.intentFinished(call, boot: "b1", outcome: .refused(why), at: t0 + 2 + Double(i)) }
+            XCTAssertEqual(r.liveScreens, every, call.name)
+        }
     }
 
     /// No hello in time under a live tab root: every piece trips (no hello) and the root falls back, at a tick or at a

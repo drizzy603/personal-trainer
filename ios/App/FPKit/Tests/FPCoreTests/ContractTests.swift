@@ -8,7 +8,8 @@ final class ContractTests: XCTestCase {
     private let shell65 = ShellContract(shell: "65", screens: NegotiationTable.build65)
     private let shell66 = ShellContract(shell: "66", screens: ["coach", "coachHome", "progress", "settings", "tabs"])
     private let shell67 = ShellContract(shell: "67", screens: ["coach", "coachHome", "log", "progress", "settings", "tabs"])
-    private let shell68 = ShellContract(shell: "68")
+    private let shell68 = ShellContract(shell: "68", screens: ["coach", "coachHome", "log", "progress", "settings", "tabs", "workout"])
+    private let shell69 = ShellContract(shell: "69")
     private let t0 = Date(timeIntervalSince1970: 1_791_500_000)
 
     func testBuild60SpeaksContractV1WithTheCoach() {
@@ -95,8 +96,6 @@ final class ContractTests: XCTestCase {
     /// Build 68's pieces, and its flag: the workout is one name more among the pieces and the screens, with nothing of its own
     /// (what it draws comes with the piece). The harness's tabs68 and tabs68web hold the same strings.
     func testBuild68FlagsNameTheWorkoutAndNothingMore() {
-        XCTAssertEqual(ShellContract.binaryScreens, ["coach", "coachHome", "log", "progress", "settings", "tabs", "workout"])
-        XCTAssertEqual(shell68.screens, ShellContract.binaryScreens)
         XCTAssertEqual(shell68.v, 1, "an addition within v1")
         let bar = TabsFlag(selected: "log", h: 83, safe: 34)
         XCTAssertEqual(ShellFlag(contract: shell68, screens: shell68.screens, tabs: bar, features: ["stream"]).script,
@@ -107,6 +106,21 @@ final class ContractTests: XCTestCase {
         let up = ["coachHome", "log", "workout"]
         XCTAssertEqual(HelloReply(v: 1, screens: shell68.screens).takingOver(up).up, up)
         XCTAssertEqual(HelloReply(v: 1, screens: shell67.screens).takingOver(up).up, ["coachHome", "log"])
+    }
+
+    /// Build 69's pieces, and its flag: the native programme is one name more, as the workout was: what it draws comes with the
+    /// piece. The harness's tabs69 and tabs69web hold the same strings.
+    func testBuild69FlagsNameTheProgrammeAndNothingMore() {
+        XCTAssertEqual(ShellContract.binaryScreens, ["coach", "coachHome", "log", "programme", "progress", "settings", "tabs", "workout"])
+        XCTAssertEqual(shell69.screens, ShellContract.binaryScreens)
+        XCTAssertEqual(shell69.v, 1, "an addition within v1")
+        let bar = TabsFlag(selected: "log", h: 83, safe: 34)
+        XCTAssertEqual(ShellFlag(contract: shell69, screens: shell69.screens, tabs: bar, features: ["stream"]).script,
+                       #"window.__FP_SHELL = {"binary":["coach","coachHome","log","programme","progress","settings","tabs","workout"],"features":["stream"],"log":{"fields":["choice","date","describe","faces","link","moves","number","stepper","text","time"],"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"min":1,"progress":{"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"screens":["coach","coachHome","log","programme","progress","settings","tabs","workout"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"69","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1};"#)
+        XCTAssertEqual(ShellFlag(contract: shell69, screens: shell68.screens, tabs: bar, features: ["stream"]).script,
+                       #"window.__FP_SHELL = {"binary":["coach","coachHome","log","programme","progress","settings","tabs","workout"],"features":["stream"],"log":{"fields":["choice","date","describe","faces","link","moves","number","stepper","text","time"],"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"min":1,"progress":{"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"screens":["coach","coachHome","log","progress","settings","tabs","workout"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"69","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1};"#)
+        // nothing of it is ever up as a screen, so a reload has nothing of it to take over
+        XCTAssertEqual(HelloReply(v: 1, screens: shell69.screens).takingOver(["coachHome", "log", "workout"]).up, ["coachHome", "log", "workout"])
     }
 
     /// hello's `tabs` (contract 3.2): only when set, and the takeover keeps it.

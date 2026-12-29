@@ -152,7 +152,7 @@ public final class ShellBridge: NSObject {
             case .badTab(let t): return "bad-tab: \(t) is not one of " + ShellTabs.ids.joined(separator: ", ")
             case .noSwitch(let s): return "no-switch: this binary keeps no switch for \(s)"
             case .notPresentable(let s):
-                return s == "tabs" ? "not-presentable: tabs is never presented" : "not-presentable: \(s) needs a live tab root"
+                return s == "tabs" || ShellTabs.pages.contains(s) ? "not-presentable: \(s) is never presented" : "not-presentable: \(s) needs a live tab root"
             case .notNative: return "not-native: the Coach tab is not native"
             case .tabOff(let s): return "off: \(s) is not on for this document"
             case .tabNoModel(let s): return "no-model: no \(s) model to open on"
@@ -966,9 +966,10 @@ public final class ShellBridge: NSObject {
             ShellProbe.shared?.bootDone(page: page)
             #endif
         case .present(let s):
-            // contract 3.1, 3.6, in this order: the bar is never presented; the native Coach tab needs a live tab root;
+            // contract 3.1, 3.6, in this order: the bar is never presented, nor what stands in a tab's own stack (the native
+            // programme); the native Coach tab needs a live tab root;
             // then build 60's checks (a piece not live, the model first), with the chat pushed only onto a NATIVE Coach tab
-            if s == "tabs" || ((s == "coachHome" || b.tabs[s] != nil) && !hasLiveRoot(b)) {
+            if s == "tabs" || ShellTabs.pages.contains(s) || ((s == "coachHome" || b.tabs[s] != nil) && !hasLiveRoot(b)) {
                 let refusal = Refusal.notPresentable(s)
                 Self.log.error("shell: present \(s, privacy: .public) refused: \(String(describing: refusal), privacy: .public)")
                 done(.failure(refusal))
