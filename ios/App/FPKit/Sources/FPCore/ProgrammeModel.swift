@@ -60,6 +60,8 @@ public struct ProgrammePlan: Equatable, Sendable {
     public let unit: String
     /// "Today's workout keeps the plan it started with."
     public let note: String?
+    /// How heavy each day is in each week beside its first week, by the day's id, one entry a week; nil: a lighter week.
+    public let heavy: [String: [Double?]]
     /// "Your next 12 weeks".
     public let round: Link?
     public let weeks: [Week]
@@ -70,6 +72,17 @@ public struct ProgrammePlan: Equatable, Sendable {
 
     /// The week of that number; nil: there is none, or it could not be read.
     public func week(_ n: Int) -> Week? { weeks.first { $0.n == n } }
+
+    /// "Week 7 of 12".
+    public func name(_ n: Int) -> String { "\(week(n)?.name ?? "Week \(n)") of \(weeks.count)" }
+
+    /// How high each week's bar stands for a day: a lighter week's low, the others between the least and the most by how heavy
+    /// they are beside each other. What is nearly the same is drawn nearly the same, in the middle.
+    public func bars(_ day: String, light: Double, least: Double, most: Double) -> [Double] {
+        let all = heavy[day] ?? [], own = weeks.map { w in !w.light && all.indices.contains(w.n - 1) ? all[w.n - 1] : nil }
+        let there = own.compactMap { $0 }, lo = there.min() ?? 0, hi = there.max() ?? 0, span = max(hi - lo, 0.04)
+        return zip(weeks, own).map { w, x in w.light ? light : least + (most - least) * ((x ?? (lo + hi) / 2) - lo + (span - hi + lo) / 2) / span }
+    }
 
     /// An exercise's own key: its week, its day and its name.
     public static func key(_ week: Int, _ row: Row) -> String { "\(week)/\(row.exercise.id)" }
@@ -88,8 +101,6 @@ public struct ProgrammePlan: Equatable, Sendable {
         public let name: String
         /// "Base block", "A lighter week".
         public let say: String?
-        /// How much it asks beside the fullest week: 0 to 1.
-        public let work: Double
         public let light: Bool
         /// Gone by: it can be read, not changed.
         public let gone: Bool
@@ -146,9 +157,10 @@ public struct ProgrammePlan: Equatable, Sendable {
         today = progressText(json["today"])
         unit = json["unit"]?.string ?? "lb"
         note = progressText(json["note"])
+        heavy = (json["heavy"]?.object ?? [:]).mapValues { ($0.array ?? []).map(\.double) }
         weeks = listed(json["weeks"], "weeks", &out) { w, skips in
             guard let n = w["n"]?.int, n > 0 else { throw Missing("no n") }
-            return Week(n: n, name: progressText(w["name"]) ?? "Week \(n)", say: progressText(w["say"]), work: min(1, max(0, w["work"]?.double ?? 0)), light: w["light"]?.bool ?? false, gone: w["gone"]?.bool ?? false,
+            return Week(n: n, name: progressText(w["name"]) ?? "Week \(n)", say: progressText(w["say"]), light: w["light"]?.bool ?? false, gone: w["gone"]?.bool ?? false,
                         days: skips.list(w["days"], "days") { d, skips in try Day(json: d, out: &skips) })
         }
         guard let last = weeks.last, let now = json["now"]?.int else { throw Missing(weeks.isEmpty ? "no weeks" : "no now") }

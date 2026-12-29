@@ -61,7 +61,9 @@ final class ProgrammeModelTests: XCTestCase {
         XCTAssertEqual(p.day, "Push", "a Thursday")
         XCTAssertEqual(p.round, ProgrammePlan.Link(title: "Your next 12 weeks", sub: "Round 2 starts Mon, Dec 14", tap: .open("nextround", args: nil)))
         XCTAssertEqual(p.weeks.map(\.n), Array(1...12))
-        XCTAssertEqual(p.weeks.map(\.work), [0.96, 0.96, 0.99, 0.86, 0.99, 1, 1, 0.86, 0.96, 0.97, 0.97, 0.85])
+        // Pull stands as it stood; Bench Press goes up by 5 lb a week, and Overhead Press went from 95 to 100 in the third
+        XCTAssertEqual(p.heavy["Pull"], [1, 1, 1, nil, 1, 1, 1, nil, 1, 1, 1, nil])
+        XCTAssertEqual(p.heavy["Push"], [1, 1.007, 1.027, nil, 1.041, 1.048, 1.054, nil, 1.067, 1.074, 1.08, nil])
         XCTAssertEqual(p.weeks.filter(\.light).map(\.n), [4, 8, 12])
         XCTAssertEqual(p.weeks.filter(\.gone).map(\.n), [1, 2])
         XCTAssertEqual(p.week(3)?.days.map { "\($0.name), \($0.when)" }, ["Push, Monday and Thursday", "Pull, Tuesday", "Arms, Saturday"])
@@ -252,6 +254,30 @@ final class ProgrammeModelTests: XCTestCase {
         XCTAssertThrowsError(try ProgrammeLog(json: changed("log-left-out") { $0["set"] = nil }))
     }
 
+    /// How high each week's bar stands: by how heavy the day is in the working weeks beside each other, the lighter ones low.
+    func testTheWeeksAsBars() throws {
+        func bars(_ heavy: [Double?], of day: String = "Push") throws -> [Double] {
+            try ProgrammePlan(json: changed("plan") {
+                $0["weeks"] = .array(heavy.enumerated().map { ["n": .number(Double($0.offset + 1)), "light": .bool($0.element == nil)] })
+                $0["heavy"] = ["Push": .array(heavy.map { $0.map { .number($0) } ?? nil }), "Pull": [1]]
+                $0["now"] = 1
+            }).bars(day, light: 12, least: 22, most: 44).map { ($0 * 10).rounded() / 10 }
+        }
+        XCTAssertEqual(try bars([1, 1.05, nil, 1.1]), [22, 33, 12, 44])
+        XCTAssertEqual(try bars([1.2, 1.2, nil]), [33, 33, 12], "nothing between them: they stand in the middle")
+        XCTAssertEqual(try bars([1, 1.02]), [27.5, 38.5], "a little more is drawn as a little more")
+        XCTAssertEqual(try bars([nil, nil]), [12, 12], "nothing but lighter ones")
+        XCTAssertEqual(try bars([1, 1.1, nil], of: "Pull"), [33, 33, 12], "a week nothing is said of stands in the middle")
+        XCTAssertEqual(try bars([1, 1.1, nil], of: "Legs"), [33, 33, 12])
+        XCTAssertEqual(try plan().bars("Push", light: 12, least: 22, most: 44).map { $0.rounded() }, [22, 24, 29, 12, 33, 35, 37, 12, 40, 42, 44, 12], "the staircase of the third day of the week")
+    }
+
+    /// What stands over a week in the bar.
+    func testAWeeksOwnName() throws {
+        let p = try plan()
+        XCTAssertEqual([3, 7, 12].map { p.name($0) }, ["Week 3 of 12", "Week 7 of 12", "Week 12 of 12"])
+    }
+
     /// The week it is is one of those there are.
     func testTheWeekItIs() throws {
         XCTAssertEqual(try ProgrammePlan(json: changed("plan") { $0["now"] = 40 }).now, 12)
@@ -274,9 +300,9 @@ enum ProgrammeOut {
 
     static func plan(_ p: ProgrammePlan) -> JSONValue {
         Out.object([
-            ("title", Out.s(p.title)), ("lead", Out.s(p.lead)), ("by", Out.s(p.by)), ("now", W.n(p.now)), ("day", Out.s(p.day)), ("today", Out.s(p.today)), ("unit", Out.s(p.unit)), ("note", Out.s(p.note)), ("round", p.round.map(link)),
+            ("title", Out.s(p.title)), ("lead", Out.s(p.lead)), ("by", Out.s(p.by)), ("now", W.n(p.now)), ("day", Out.s(p.day)), ("today", Out.s(p.today)), ("unit", Out.s(p.unit)), ("heavy", .object(p.heavy.mapValues(loads))), ("note", Out.s(p.note)), ("round", p.round.map(link)),
             ("weeks", Out.list(p.weeks) { w in
-                Out.object([("n", W.n(w.n)), ("name", Out.s(w.name)), ("say", Out.s(w.say)), ("work", .number(w.work)), ("light", Out.yes(w.light)), ("gone", Out.yes(w.gone)), ("days", Out.list(w.days) { d in
+                Out.object([("n", W.n(w.n)), ("name", Out.s(w.name)), ("say", Out.s(w.say)), ("light", Out.yes(w.light)), ("gone", Out.yes(w.gone)), ("days", Out.list(w.days) { d in
                     Out.object([("id", Out.s(d.id)), ("name", Out.s(d.name)), ("when", Out.s(d.when)), ("rows", Out.list(d.rows) { row($0.exercise, load: $0.load, yours: $0.yours) }), ("last", d.last.map(link)),
                                 ("foot", Out.some(d.foot) { f in Out.object([("say", Out.s(f.say)), ("word", Out.s(f.word)), ("tap", Out.tap(f.tap))]) })])
                 })])

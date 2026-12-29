@@ -164,6 +164,10 @@ public final class SettingsStore: ObservableObject {
         programme.ask = { [weak self] intent, done in self?.hooks.said(intent, done) ?? done(.notLinked, nil) }
         programme.toast = { [weak self] t in self?.hooks.toast(t) }
         programme.leave = { [weak self] key in self.map { $0.go(Array($0.path.prefix { $0 != key }), animated: true) } }
+        programme.push = { [weak self] key, from in
+            guard let self, path.last == from, !path.contains(key) else { return }
+            go(path + [key], animated: true)
+        }
         programme.titled = { [weak self] in self?.stage?.modelChanged() }
         programme.look = { [weak self] in self?.model }
         programme.floated = { [weak self] in self?.hooks.floated() }

@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-20"/>
+<meta name="build" content="20261229-21"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -14747,25 +14747,31 @@ function _pgDay(cr, c, slot){
   if(foot.length) d.foot=foot;
   return d;
 }
-// How much a week asks for beside the fullest one, 0 to 1: the planned repetitions of every workout in it, each lift's counted
-// by its load against its own heaviest, so that no leg press outweighs the rest. A set of a hold counts as ten.
-function _pgWork(cr){
-  var most={}, each=function(w, f){ LIFT_KEYS.forEach(function(k){ (w[k]||[]).forEach(function(r){ if(r && r.name) f(k, r, _wkPlan(r)); }); }); }, held=function(n){ return _timedLift(n); };
-  cr.weeks.forEach(function(w){ each(w, function(k, r, P){ var m=most[r.name]=most[r.name]||{w:0, r:0}; P.loads.forEach(function(x){ m.w=Math.max(m.w, x); }); P.reps.forEach(function(x){ m.r=Math.max(m.r, _repsNum(x, r.name)||0); }); }); });
-  var all=cr.weeks.map(function(w, i){
-    var times={}, sum=0; getWeekPlanForWeek(i+1).forEach(function(d){ if(d && d.isLift){ var k=String(d.type).toLowerCase(); times[k]=(times[k]||0)+1; } });
-    each(w, function(k, r, P){ var m=most[r.name]; if(times[k]) P.reps.forEach(function(x, n){ var y=_repsNum(x, r.name)||0; sum+=times[k]*(held(r.name) ? (m.r>0 ? 10*y/m.r : 10) : y||10)*(m.w>0 ? P.loads[n]/m.w : 1); }); });
-    return sum;
-  }), top=Math.max.apply(null, all.concat(0));
-  return all.map(function(x){ return top>0 ? Math.round(x/top*100)/100 : 0; });
+// How heavy each week of a day is beside its first, for the bars over the programme: from one working week to the next the
+// average step of the exercises that stand in both, so that one that comes, goes or takes another's place makes no jump of its
+// own. A day with nothing on it goes by all of them. A lighter week says nothing.
+function _pgHeavy(cr, slots){
+  var out={}, all=slots.map(function(t){ return t.toLowerCase(); });
+  slots.forEach(function(t){
+    var lv=1, last=null, own=[t.toLowerCase()];
+    out[t]=cr.weeks.map(function(w){
+      if(_isDeloadWk(w)) return null;
+      var by=[]; if(last) ((w[own[0]]||[]).length ? own : all).forEach(function(k){ (w[k]||[]).forEach(function(r){
+        var b=r && r.name && _progRow(last, k, r.name), x=b ? _pgTop(b) : 0, y=b ? _pgTop(r) : 0; if(x>0 && y>0) by.push(y/x);
+      }); });
+      if(by.length) lv*=by.reduce(function(a, x){ return a+x; }, 0)/by.length;
+      last=w; return Math.round(lv*1000)/1000;
+    });
+  });
+  return out;
 }
 // The last workout of a day, to be read or put right: when it was, and how long it took or how many sets it has.
 function _pgLast(slot){
   var s=_prevSameDay({type:slot, date:'9'}); if(!s) return undefined;
   return {title:'Last workout', sub:_prgDate(s.date, true)+', '+_pgFigures(s, _sessTo(s).reduce(function(a, x){ return a+x.sets.length; }, 0))[0], tap:{page:'pg:log:'+s.id+':'+s.date}};
 }
-function _pgWeek(cr, c, slots, work){
-  var w=cr.weeks[c], o={n:c+1, name:'Week '+(c+1), say:_lgBlock(w)||undefined, work:work};
+function _pgWeek(cr, c, slots){
+  var w=cr.weeks[c], o={n:c+1, name:'Week '+(c+1), say:_lgBlock(w)||undefined};
   if(_isDeloadWk(w)) o.light=true;
   if(c<currentWeek-1) o.gone=true;
   o.days=slots.map(function(t){ var d=_pgDay(cr, c, t); if(c===Math.min(cr.weeks.length, Math.max(1, currentWeek))-1) d.last=_pgLast(t); return d; });
@@ -14773,8 +14779,8 @@ function _pgWeek(cr, c, slots, work){
 }
 function _pgPlan(){
   var cr=getCustomRoutine(); if(!cr || !Array.isArray(cr.weeks) || !cr.weeks.length) return null;
-  var slots=_pgSlots(cr), work=_pgWork(cr), now=Math.min(cr.weeks.length, Math.max(1, currentWeek)), o={title:'Your programme', lead:'Week '+now+' of '+cr.weeks.length, by:_pgBy(cr), now:now, day:_pgFront(slots, (new Date().getDay()+6)%7), today:_pgToday(slots), unit:_uW(),
-    weeks:cr.weeks.map(function(w, c){ return _setTry(function(){ return _pgWeek(cr, c, slots, work[c]); }, {n:c+1, name:'Week '+(c+1), work:work[c], days:[]}); })};
+  var slots=_pgSlots(cr), now=Math.min(cr.weeks.length, Math.max(1, currentWeek)), o={title:'Your programme', lead:'Week '+now+' of '+cr.weeks.length, by:_pgBy(cr), now:now, day:_pgFront(slots, (new Date().getDay()+6)%7), today:_pgToday(slots), unit:_uW(), heavy:_pgHeavy(cr, slots),
+    weeks:cr.weeks.map(function(w, c){ return _setTry(function(){ return _pgWeek(cr, c, slots); }, {n:c+1, name:'Week '+(c+1), days:[]}); })};
   if(_runnerInProgress()) o.note='Today\u2019s workout keeps the plan it started with.';
   var set=_nextRoundSet(); o.round={title:'Your next '+_prgMany(cr.weeks.length, 'week'), sub:set ? 'Round '+((parseInt(cr.cycle,10)||1)+1)+' starts '+_nrStarts(set) : 'The same days and exercises, from where you stand now', tap:{open:'nextround'}};
   // a day with nothing on it: what it could start with, at loads done before

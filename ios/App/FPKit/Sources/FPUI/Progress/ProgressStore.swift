@@ -205,6 +205,7 @@ final class ProgressStore: ObservableObject {
         programme.ask = { [weak self] intent, done in self?.hooks.said(intent, done) ?? done(.notLinked, nil) }
         programme.toast = { [weak self] t in self?.hooks.toast(t) }
         programme.leave = { [weak self] key in self?.close(key) }
+        programme.push = { [weak self] key, from in self?.open(key, on: from) }
         programme.titled = { [weak self] in self?.stage?.modelChanged() }
         programme.look = { [weak self] in self?.model }
         programme.floated = { [weak self] in self?.hooks.floated() }

@@ -35,7 +35,7 @@ final class ProgrammeStoreTests: XCTestCase {
 
     private let page = Page()
     private var later: [@MainActor () -> Void] = []
-    private var left: [String] = []
+    private var left: [String] = [], pushed: [String] = []
 
     nonisolated private static func json(_ file: String) -> JSONValue {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("FPCoreTests/Fixtures/\(file).json")
@@ -66,6 +66,7 @@ final class ProgrammeStoreTests: XCTestCase {
         let s = ProgrammeShelf()
         wire(s)
         s.leave = { [weak self] in self?.left.append($0) }
+        s.push = { [weak self] key, from in self?.pushed.append(from + " > " + key) }
         s.model(boot: "b1", logs: 7)
         return s
     }
@@ -165,6 +166,18 @@ final class ProgrammeStoreTests: XCTestCase {
     }
 
     /// Behind another tab nothing is asked, and the page's `off` for a tab that is not its own takes nothing away.
+    /// A workout pushed over the programme: its tab's stack puts it there, over the page it was asked from.
+    func testAnotherPageOverIt() throws {
+        let s = shelf()
+        s.stands(["pg:plan"], glass: true)
+        turn()
+        page.answer(Self.done("plan", "plan"), last: "programme.read")
+        let plan = try XCTUnwrap(s.stores["pg:plan"]), last = try XCTUnwrap(plan.desk.shownDay?.last)
+        plan.press(.tap(last.tap))
+        XCTAssertEqual(pushed, ["pg:plan > pg:log:1791280800000:2026-10-06"])
+        XCTAssertEqual(page.toasts, [])
+    }
+
     func testBehindAnotherTab() {
         let s = shelf()
         s.stands(["pg:plan"], glass: false)

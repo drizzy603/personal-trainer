@@ -6,12 +6,55 @@
  "day": "Push",
  "today": "Push",
  "unit": "kg",
+ "heavy": {
+  "Push": [
+   1,
+   1.007,
+   1.014,
+   null,
+   1.028,
+   1.034,
+   1.041,
+   null,
+   1.054,
+   1.06,
+   1.066,
+   null
+  ],
+  "Pull": [
+   1,
+   1,
+   1,
+   null,
+   1,
+   1,
+   1,
+   null,
+   1,
+   1,
+   1,
+   null
+  ],
+  "Arms": [
+   1,
+   1.004,
+   1.008,
+   null,
+   1.016,
+   1.02,
+   1.023,
+   null,
+   1.03,
+   1.034,
+   1.037,
+   null
+  ]
+ },
  "weeks": [
   {
    "n": 1,
    "name": "Week 1",
    "say": "Base block",
-   "work": 0.98,
    "gone": true,
    "days": [
     {
@@ -112,7 +155,6 @@
    "n": 2,
    "name": "Week 2",
    "say": "Base block",
-   "work": 0.99,
    "gone": true,
    "days": [
     {
@@ -213,7 +255,6 @@
    "n": 3,
    "name": "Week 3",
    "say": "Base block",
-   "work": 0.99,
    "gone": true,
    "days": [
     {
@@ -314,7 +355,6 @@
    "n": 4,
    "name": "Week 4",
    "say": "A lighter week",
-   "work": 0.88,
    "light": true,
    "days": [
     {
@@ -421,7 +461,6 @@
    "n": 5,
    "name": "Week 5",
    "say": "Base block",
-   "work": 0.99,
    "days": [
     {
      "id": "Push",
@@ -521,7 +560,6 @@
    "n": 6,
    "name": "Week 6",
    "say": "Base block",
-   "work": 1,
    "days": [
     {
      "id": "Push",
@@ -621,7 +659,6 @@
    "n": 7,
    "name": "Week 7",
    "say": "Base block",
-   "work": 1,
    "days": [
     {
      "id": "Push",
@@ -721,7 +758,6 @@
    "n": 8,
    "name": "Week 8",
    "say": "A lighter week",
-   "work": 0.88,
    "light": true,
    "days": [
     {
@@ -821,7 +857,6 @@
    "n": 9,
    "name": "Week 9",
    "say": "Strength block",
-   "work": 0.96,
    "days": [
     {
      "id": "Push",
@@ -921,7 +956,6 @@
    "n": 10,
    "name": "Week 10",
    "say": "Strength block",
-   "work": 0.97,
    "days": [
     {
      "id": "Push",
@@ -1021,7 +1055,6 @@
    "n": 11,
    "name": "Week 11",
    "say": "Strength block",
-   "work": 0.97,
    "days": [
     {
      "id": "Push",
@@ -1120,7 +1153,6 @@
    "n": 12,
    "name": "Week 12",
    "say": "A lighter week",
-   "work": 0.86,
    "light": true,
    "days": [
     {

@@ -58,6 +58,8 @@ public struct ProgrammeDesk: Sendable {
         case say(String)
         /// The screen goes from its stack.
         case leave
+        /// Another page of the programme, by its key, comes over this one.
+        case push(String)
     }
 
     public enum Answer: Equatable, Sendable {
@@ -324,6 +326,9 @@ public struct ProgrammeDesk: Sendable {
             if let n = Int(to.key.prefix { $0 != "/" }), plan?.week(n) != nil { week = n }
             lift = to
             return fresh(.lift)
+        case .page(let key) where ProgrammePlace(key: key) != nil:
+            hold(Self.rest, now)
+            return [.push(key)]
         case .page(let key):
             // a list to choose from: every other page is the tab's own
             guard ["swap:", "add:", "log:"].contains(where: key.hasPrefix) else { return [] }

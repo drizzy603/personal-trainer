@@ -20,6 +20,8 @@ final class ProgrammeStore: ObservableObject {
         var toast: (ToastRequest) -> Void = { _ in }
         /// This page goes from its stack.
         var leave: () -> Void = {}
+        /// Another one, by its key, comes over it.
+        var push: (_ key: String) -> Void = { _ in }
         /// Its title has other words.
         var titled: () -> Void = {}
         /// What stands on it, or on the sheet over it, may be another thing.
@@ -95,6 +97,7 @@ final class ProgrammeStore: ObservableObject {
         case .leave:
             note("leaves its stack")
             hooks.leave()
+        case .push(let key): hooks.push(key)
         }
     }
 
@@ -147,6 +150,7 @@ final class ProgrammeShelf {
     var ask: (Intent, @escaping (PageLink.Outcome, IntentReply?) -> Void) -> Void = { _, done in done(.notLinked, nil) }
     var toast: (ToastRequest) -> Void = { _ in }
     var leave: (_ key: String) -> Void = { _ in }
+    var push: (_ key: String, _ from: String) -> Void = { _, _ in }
     var titled: () -> Void = {}
     /// Another one is on the glass, or none any more: whose crash mark stands is for the tab's host to say.
     var turned: () -> Void = {}
@@ -200,6 +204,7 @@ final class ProgrammeShelf {
             store.hooks.ask = { [weak self] intent, done in self?.ask(intent, done) ?? done(.notLinked, nil) }
             store.hooks.toast = { [weak self] t in self?.toast(t) }
             store.hooks.leave = { [weak self] in self?.leave(key) }
+            store.hooks.push = { [weak self] to in self?.push(to, key) }
             store.hooks.titled = { [weak self] in self?.titled() }
             store.hooks.changed = { [weak self] in self?.sheets?.follow() }
             stores[key] = store

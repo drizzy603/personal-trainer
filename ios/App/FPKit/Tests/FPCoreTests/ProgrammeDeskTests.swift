@@ -681,6 +681,18 @@ final class ProgrammeDeskTests: XCTestCase {
         XCTAssertEqual(id, "log.out:\(key)/0")
     }
 
+    /// A day's last workout is another page of the programme: the stack's to push, and nothing is asked here.
+    func testTheLastWorkoutIsAnotherPage() throws {
+        try open()
+        let tap = try XCTUnwrap(desk.shownDay?.last).tap
+        XCTAssertEqual(desk.press(.tap(tap), now: now), [.push("pg:log:" + key)])
+        XCTAssertEqual(desk.press(.tap(tap), now: now), [], "the second of two quick taps")
+        after(1)
+        XCTAssertEqual(desk.press(.tap(.page("pg:plan:7/Pull")), now: now), [.push("pg:plan:7/Pull")])
+        after(1)
+        XCTAssertEqual(desk.press(.tap(.page("week")), now: now), [], "a page of Progress is none of its own")
+    }
+
     /// What stands on the sheet over a page, its answer there or not.
     func testWhatStandsOnTheSheet() throws {
         try openLog()
