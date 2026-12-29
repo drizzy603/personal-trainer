@@ -22,6 +22,10 @@ serial('A: the weeks: which one it is, what each is for, how much it asks', () =
   eq(t.weeks[2].days.map((d) => [d.name, d.when, d.rows.length].join(', ')), ['Push, Monday and Thursday, 4', 'Pull, Tuesday, 4', 'Arms, Saturday, 0'], 'the days');
   eq(await p.evaluate(() => { getCustomRoutine().weeks[4].weekPlan = ['Rest', 'Pull', 'Run', 'Pull', 'Push', 'Rest', 'Rest']; return _pgPlan().weeks.slice(3, 6).map((w) => w.days.map((d) => d.when)); }),
     [['Monday and Thursday', 'Tuesday', 'Saturday'], ['Friday', 'Tuesday and Thursday', 'Whenever you like'], ['Monday and Thursday', 'Tuesday', 'Saturday']], 'a week with weekdays of its own');
+  // the day in front: today's, else the next to come, round the week's end; with no day on the week the first there is
+  const FRONT = ['Push', 'Pull', 'Push', 'Push', 'Arms', 'Arms', 'Push'];
+  eq([t.day, await p.evaluate(() => [0, 1, 2, 3, 4, 5, 6].map((i) => _pgFront(_pgSlots(getCustomRoutine()), i)))], [FRONT[(new Date().getDay() + 6) % 7], FRONT], 'the day in front');
+  eq(await p.evaluate(() => { getCustomRoutine().weekPlan = ['Run', 'Rest', 'Run', 'Rest', 'Rest', 'Rest', 'Rest']; return [_pgPlan().day, _pgFront([], 2)]; }), ['Push', undefined], 'no day of the week is one');
 }));
 
 serial('A: a day: what stands on it, where it is heading, whose it is', () => using({ seed: seed() }, async (app, p) => {

@@ -1,0 +1,799 @@
+import Foundation
+import XCTest
+@testable import FPCore
+
+/// The programme on the glass (build 69): which press counts, what it asks of the page, and what each answer does, in every order
+/// the answers can come in. What the page answers is the page's own (`Fixtures/programme`).
+final class ProgrammeDeskTests: XCTestCase {
+    private typealias Desk = ProgrammeDesk
+    private var desk = Desk(place: .plan(week: nil, day: nil), seed: "s", logs: 7)
+    private var now = Date(timeIntervalSince1970: 1000)
+    private let bench = "3/Push/Bench Press", press = "3/Push/Overhead Press", key = "1791280800000:2026-10-06"
+
+    override func setUp() {
+        desk = Desk(place: .plan(week: nil, day: nil), seed: "s", logs: 7)
+        now = Date(timeIntervalSince1970: 1000)
+    }
+
+    // MARK: The page
+
+    private struct NothingOfTheKind: Error {}
+
+    /// What a read is answered with.
+    private func reply(_ what: String, _ file: String) throws -> Desk.Answer { .ok(.object(["ok": true, what: try FixtureFiles.json("programme/\(file).json")])) }
+
+    /// The one intent among the orders and who asked for it.
+    private func asked(_ orders: [Desk.Order], file: StaticString = #filePath, line: UInt = #line) throws -> (Intent, Desk.Source) {
+        XCTAssertEqual(orders.count, 1, "\(orders)", file: file, line: line)
+        guard case .ask(let intent, let source)? = orders.first else { throw NothingOfTheKind() }
+        return (intent, source)
+    }
+
+    private func after(_ seconds: Double) { now = now.addingTimeInterval(seconds) }
+
+    /// The screen up and its programme read.
+    private func open() throws {
+        let orders = desk.shown()
+        XCTAssertEqual(orders.first, .ask(.programmeAt(key: desk.place.key), .quiet))
+        let (_, source) = try asked(Array(orders.dropFirst()))
+        let what = desk.place.key.hasPrefix("pg:log") ? "log" : "plan"
+        XCTAssertEqual(desk.answered(source, try reply(what, what), now: now), [])
+        after(1)
+    }
+
+    /// An exercise open, with the file the page answers.
+    private func lift(_ key: String, _ file: String) throws {
+        let (intent, source) = try asked(desk.press(.lift(key), now: now))
+        XCTAssertEqual(intent, .programmeRead(what: "lift", key: key, fields: nil, text: nil))
+        XCTAssertNil(desk.lift?.read, "its numbers are on the way")
+        XCTAssertEqual(desk.answered(source, try reply("lift", file), now: now), [])
+        after(1)
+    }
+
+    // MARK: Coming and going
+
+    func testTheScreenComesUpOnThisWeekAndToday() throws {
+        try open()
+        XCTAssertEqual([desk.week, desk.plan?.now], [3, 3])
+        XCTAssertEqual(desk.day, "Push")
+        XCTAssertEqual(desk.shownDay?.rows.count, 4)
+        XCTAssertEqual(desk.gone(), [.ask(.programmeAt(key: ""), .quiet)])
+    }
+
+    func testAKeyOfADayOpensThere() throws {
+        desk = Desk(place: .plan(week: 5, day: "Pull"), seed: "s", logs: 7)
+        try open()
+        XCTAssertEqual(desk.week, 5)
+        XCTAssertEqual(desk.shownDay?.id, "Pull")
+        // a week the programme has not: this one
+        desk = Desk(place: .plan(week: 40, day: "Pull"), seed: "s", logs: 7)
+        try open()
+        XCTAssertEqual([desk.week], [3])
+        XCTAssertEqual(desk.day, "Push")
+    }
+
+    func testAnotherWeekAndDayAskNothing() throws {
+        try open()
+        XCTAssertEqual(desk.press(.week(11), now: now), [])
+        XCTAssertEqual(desk.press(.day("Pull"), now: now), [])
+        XCTAssertEqual(desk.week, 11)
+        XCTAssertEqual(desk.shownDay?.name, "Pull")
+        XCTAssertEqual(desk.press(.week(13), now: now), [])
+        XCTAssertEqual(desk.week, 11, "there is no week 13")
+    }
+
+    /// The week it is moves on; the one somebody looks at stays.
+    func testTheWeekThatIsFollowed() throws {
+        func turned() throws -> Desk.Answer {
+            var o = try XCTUnwrap(FixtureFiles.json("programme/plan.json").object)
+            o["now"] = 4
+            return .ok(.object(["ok": true, "plan": .object(o)]))
+        }
+        for looked in [3, 7] {
+            desk = Desk(place: .plan(week: nil, day: nil), seed: "s", logs: 7)
+            try open()
+            _ = desk.press(.week(looked), now: now)
+            let (_, source) = try asked(desk.again())
+            _ = desk.answered(source, try turned(), now: now)
+            XCTAssertEqual(desk.week, looked == 3 ? 4 : 7)
+        }
+    }
+
+    /// Off takes the screen along whatever is under way, and so does a programme or a workout that is no more.
+    func testWhatTakesTheScreenAway() throws {
+        for code in ["off", "stale"] {
+            desk = Desk(place: .plan(week: nil, day: nil), seed: "s", logs: 7)
+            let (_, source) = try asked(Array(desk.shown().dropFirst()))
+            XCTAssertEqual(desk.answered(source, .refused(code, field: nil, words: nil), now: now), [.leave], code)
+        }
+        XCTAssertEqual(desk.answered(.quiet, .refused("off", field: nil, words: nil), now: now), [.leave])
+        XCTAssertEqual(desk.answered(.quiet, .refused("bad-args", field: nil, words: nil), now: now), [])
+    }
+
+    func testAFirstReadThatFailsCanBeTriedAgain() throws {
+        let (_, source) = try asked(Array(desk.shown().dropFirst()))
+        XCTAssertEqual(desk.answered(source, .failed, now: now), [])
+        XCTAssertTrue(desk.missing)
+        let (_, second) = try asked(desk.again())
+        XCTAssertEqual(desk.answered(second, try reply("plan", "plan"), now: now), [])
+        XCTAssertFalse(desk.missing)
+        // with something to show, a later one that fails changes nothing
+        let (_, third) = try asked(desk.again())
+        XCTAssertEqual(desk.answered(third, .failed, now: now), [])
+        XCTAssertFalse(desk.missing)
+        XCTAssertNotNil(desk.plan)
+    }
+
+    // MARK: Read again
+
+    func testAChangeIsReadOnceItIsKnown() throws {
+        XCTAssertEqual(desk.moved(logs: 6), [], "it is not on the glass yet: the first read is still to come")
+        XCTAssertEqual(desk.moved(logs: 7), [])
+        try open()
+        XCTAssertEqual(desk.moved(logs: 7), [])
+        let (intent, source) = try asked(desk.moved(logs: 8))
+        XCTAssertEqual(intent, .programmeRead(what: "plan", key: "", fields: nil, text: nil))
+        // three more while it is out are one more
+        for n in 9...11 { XCTAssertEqual(desk.moved(logs: n), []) }
+        let (_, second) = try asked(desk.answered(source, try reply("plan", "plan"), now: now))
+        XCTAssertNotEqual(second, source)
+        XCTAssertEqual(desk.answered(second, try reply("plan", "plan"), now: now), [])
+        XCTAssertEqual(desk.moved(logs: 11), [], "nothing new since")
+    }
+
+    /// The page has it for itself again: its model says nothing of it any more, and the answer takes the screen along.
+    func testThePieceIsSwitchedOff() throws {
+        try open()
+        let (_, source) = try asked(desk.moved(logs: nil))
+        XCTAssertEqual(desk.answered(source, .refused("off", field: nil, words: nil), now: now), [.leave])
+    }
+
+    /// Another tab is in front: the page answers off for this one, and it stays where it is.
+    func testBehindAnotherTab() throws {
+        try open()
+        try lift(bench, "lift")
+        let (_, read) = try asked(desk.step(.load, 1))
+        let (_, act) = try asked(desk.press(.save, now: now))
+        desk.away()
+        XCTAssertEqual(desk.answered(read, .refused("off", field: nil, words: nil), now: now), [])
+        XCTAssertEqual(desk.answered(act, .refused("off", field: nil, words: nil), now: now), [])
+        XCTAssertEqual(desk.moved(logs: 8), [], "nothing is asked meanwhile")
+        XCTAssertEqual(desk.lift?.text(.load), "190", "what was typed is still there")
+        // back in front: all of it is read again, the open exercise with what was typed
+        let back: [Intent] = desk.shown().compactMap { if case .ask(let i, _) = $0 { return i } else { return nil } }
+        XCTAssertEqual(back, [
+            .programmeAt(key: "pg:plan"), .programmeRead(what: "plan", key: "", fields: nil, text: nil), .programmeRead(what: "lift", key: bench, fields: ["load": "190"], text: nil),
+        ])
+        // a press whose answer comes later is still settled, and one that came to nothing still said
+        let (_, late) = try asked(desk.press(.save, now: now))
+        _ = desk.gone()
+        XCTAssertEqual(desk.answered(late, .failed, now: now), [.failed])
+    }
+
+    /// What lies on top and had no answer yet when the tab was left is asked for again.
+    func testAListThatWasWaitedForIsAskedForAgain() throws {
+        try open()
+        _ = desk.press(.tap(.page("add:3/Push")), now: now)
+        desk.away()
+        XCTAssertEqual(desk.shown().last, .ask(.programmeRead(what: "choose", key: "add:3/Push", fields: nil, text: nil), .read(.choose, 4)))
+        try openLog()
+        let (_, source) = try asked(desk.press(.tap(.page("log:\(key)")), now: now))
+        _ = desk.answered(source, try reply("choose", "choose-log"), now: now)
+        after(1)
+        _ = desk.press(.pick("Overhead Press"), now: now)
+        desk.away()
+        XCTAssertEqual(desk.shown().last, .ask(.programmeRead(what: "log", key: key, fields: nil, text: "Overhead Press"), .read(.first, 5)))
+    }
+
+    /// Another list is opened before the first one has come: the first is nobody's.
+    func testAnotherList() throws {
+        try open()
+        let (_, first) = try asked(desk.press(.tap(.page("swap:" + press)), now: now))
+        after(1)
+        let (_, second) = try asked(desk.press(.tap(.page("add:3/Push")), now: now))
+        XCTAssertEqual(desk.answered(first, try reply("choose", "choose"), now: now), [])
+        XCTAssertNil(desk.list?.read)
+        _ = desk.answered(second, try reply("choose", "choose-add"), now: now)
+        XCTAssertEqual(desk.list?.read?.key, "add:3/Push")
+    }
+
+    func testAnAnswerNobodyWaitsForChangesNothing() throws {
+        try open()
+        let (_, source) = try asked(desk.press(.lift(bench), now: now))
+        after(1)
+        XCTAssertEqual(desk.press(.close, now: now), [])
+        XCTAssertNil(desk.lift)
+        XCTAssertEqual(desk.answered(source, try reply("lift", "lift"), now: now), [])
+        XCTAssertNil(desk.lift)
+        XCTAssertEqual(desk.answered(.act(99), .failed, now: now), [])
+        XCTAssertEqual(desk.answered(.read(.plan, 99), .refused("off", field: nil, words: nil), now: now), [])
+    }
+
+    // MARK: One exercise
+
+    func testAnExerciseIsTypedAndSaved() throws {
+        try open()
+        try lift(bench, "lift")
+        XCTAssertEqual(Desk.Field.allCases.map { desk.lift?.text($0) }, ["185", "4", "6"])
+        XCTAssertEqual(desk.lift?.can, false, "nothing to save")
+        XCTAssertEqual(desk.press(.save, now: now), [])
+
+        let (first, source) = try asked(desk.step(.load, 1))
+        XCTAssertEqual(first, .programmeRead(what: "lift", key: bench, fields: ["load": "190"], text: nil))
+        XCTAssertEqual(desk.lift?.text(.load), "190", "at once")
+        // what is typed while its answer is out is asked once, all of it
+        for order in [desk.step(.load, 1), desk.step(.sets, 1), desk.type("5", .count)] { XCTAssertEqual(order, []) }
+        XCTAssertEqual(desk.lift?.current, false)
+        let (second, last) = try asked(desk.answered(source, try reply("lift", "lift-typed"), now: now))
+        XCTAssertEqual(second, .programmeRead(what: "lift", key: bench, fields: ["load": "195", "sets": "5", "count": "5"], text: nil))
+        XCTAssertEqual(desk.lift?.current, false, "its sentence is about the numbers of a moment ago")
+        XCTAssertEqual(desk.lift?.can, true, "but they can be saved before it comes")
+        XCTAssertEqual(desk.answered(last, try reply("lift", "lift-typed"), now: now), [])
+        XCTAssertEqual(desk.lift?.read?.say, "5 sets of 5 at 195 lb from week 3 on, up to 230 lb by week 11. Weeks 9 to 11 have 5 sets of 4.")
+
+        let (save, act) = try asked(desk.press(.save, now: now))
+        XCTAssertEqual(save, .programmeAct(id: "save:" + bench, value: nil, fields: ["load": "195", "sets": "5", "count": "5"], nonce: "s-\(try number(act))"))
+        XCTAssertEqual(desk.working, "save:" + bench)
+        // one at a time: nothing else is opened over it or begun meanwhile, and only its own answer counts
+        after(1)
+        for p in [Desk.Press.save, .lift(press), .tap(.page("swap:" + press)), .tap(.open("nextround", args: nil)), .tap(.act("off:" + press, value: nil))] { XCTAssertEqual(desk.press(p, now: now), [], "\(p)") }
+        XCTAssertEqual([desk.lift?.key, desk.list?.key], [bench, nil])
+        XCTAssertEqual(desk.answered(.act(99), .ok(["ok": true]), now: now), [])
+        XCTAssertEqual(desk.working, "save:" + bench)
+        let (again, _) = try asked(desk.answered(act, .ok(["ok": true]), now: now))
+        XCTAssertEqual(again, .programmeRead(what: "plan", key: "", fields: nil, text: nil))
+        XCTAssertNil(desk.lift)
+        XCTAssertNil(desk.working)
+        after(0.4)
+        XCTAssertEqual(desk.press(.lift(press), now: now).count, 1, "a save moves nothing: the next one opens as after any press")
+    }
+
+    private func number(_ s: Desk.Source) throws -> Int {
+        guard case .act(let n) = s else { throw NothingOfTheKind() }
+        return n
+    }
+
+    func testTheStepsEnd() throws {
+        try open()
+        try lift(bench, "lift")
+        _ = desk.type("20", .sets)
+        XCTAssertEqual(desk.lift?.text(.sets), "20")
+        _ = desk.answered(.read(.lift, 3), try reply("lift", "lift-typed"), now: now)
+        XCTAssertEqual(desk.lift?.current, true)
+        XCTAssertEqual(desk.step(.sets, 1), [], "the most there can be")
+        XCTAssertEqual(desk.lift?.text(.sets), "20")
+        _ = desk.type("1", .sets)
+        _ = desk.step(.sets, -1)
+        XCTAssertEqual(desk.lift?.text(.sets), "1")
+        _ = desk.type("3", .load)
+        _ = desk.step(.load, -1)
+        XCTAssertEqual(desk.lift?.text(.load), "0", "never under it")
+        _ = desk.type("", .load)
+        _ = desk.step(.load, -1)
+        XCTAssertEqual(desk.lift?.text(.load), "")
+        _ = desk.step(.load, 1)
+        XCTAssertEqual(desk.lift?.text(.load), "5")
+        _ = desk.type("102,5", .load)
+        _ = desk.step(.load, 1)
+        XCTAssertEqual(desk.lift?.text(.load), "107.5")
+    }
+
+    /// What stands there anyway, chosen or typed, is no change; a span is read and nothing is typed over it.
+    func testWhatIsNoChange() throws {
+        try open()
+        try lift(bench, "lift")
+        XCTAssertEqual(desk.type("185", .load), [])
+        XCTAssertEqual(desk.answer("8", "effort"), [])
+        XCTAssertEqual(desk.answer("on", "for"), [])
+        XCTAssertEqual(desk.lift?.fields, [:])
+        XCTAssertEqual(try asked(desk.answer("only", "for")).0, .programmeRead(what: "lift", key: bench, fields: ["for": "only"], text: nil))
+        XCTAssertEqual(desk.lift?.answer("for"), "only")
+        _ = desk.press(.close, now: now)
+        after(1)
+        try lift("3/Pull/Reverse Fly", "lift-span")
+        XCTAssertEqual(desk.step(.count, 1), [])
+        XCTAssertEqual(desk.type("12", .count), [])
+        XCTAssertEqual(desk.lift?.text(.count), "12 to 15")
+        XCTAssertEqual(desk.lift?.fields, [:])
+    }
+
+    func testAWeekGoneByIsOnlyRead() throws {
+        try open()
+        try lift("2/Push/Bench Press", "lift-gone")
+        XCTAssertEqual(desk.step(.load, 1), [])
+        XCTAssertEqual(desk.type("200", .load), [])
+        XCTAssertEqual(desk.press(.save, now: now), [])
+        XCTAssertEqual(desk.lift?.can, false)
+    }
+
+    /// What the page has against a number stands under it until another is typed.
+    func testARefusedNumber() throws {
+        try open()
+        try lift(bench, "lift")
+        let (_, source) = try asked(desk.type("0", .sets))
+        XCTAssertEqual(desk.answered(source, try reply("lift", "lift-bad"), now: now), [])
+        XCTAssertEqual(desk.lift?.bad, ProgrammeLift.Bad(field: "sets", text: "From 1 to 20 sets."))
+        XCTAssertEqual(desk.press(.save, now: now), [], "it can't be saved")
+        let (_, second) = try asked(desk.type("5", .sets))
+        XCTAssertNil(desk.lift?.bad)
+        // pressed before the page has judged it: the page's word comes with the answer
+        let (_, act) = try asked(desk.press(.save, now: now))
+        XCTAssertEqual(desk.answered(act, .refused("invalid", field: "load", words: "Type the weight, or 0 for none."), now: now), [])
+        XCTAssertEqual(desk.lift?.bad?.field, "load")
+        XCTAssertEqual(desk.answered(second, try reply("lift", "lift-typed"), now: now), [])
+        XCTAssertEqual(desk.lift?.bad?.field, "load", "until something else stands there")
+        _ = desk.step(.load, 1)
+        XCTAssertNil(desk.lift?.bad)
+    }
+
+    func testAnExerciseThatIsNotThereAnyMore() throws {
+        try open()
+        let (_, source) = try asked(desk.press(.lift(bench), now: now))
+        XCTAssertEqual(desk.answered(source, .refused("stale", field: nil, words: nil), now: now), [.gone])
+        XCTAssertNil(desk.lift)
+        after(1)
+        let (_, second) = try asked(desk.press(.lift(bench), now: now))
+        XCTAssertEqual(desk.answered(second, .failed, now: now), [.failed])
+        XCTAssertNil(desk.lift, "with nothing to show it goes again")
+        after(1)
+        try lift(bench, "lift")
+        let (_, third) = try asked(desk.step(.load, 1))
+        XCTAssertEqual(desk.answered(third, .failed, now: now), [], "what stands there stays")
+        XCTAssertEqual(desk.lift?.text(.load), "190")
+    }
+
+    /// Another one is opened while the first one's numbers are on their way: they are nobody's.
+    func testAnotherExerciseBeforeTheFirstHasItsNumbers() throws {
+        try open()
+        let (_, first) = try asked(desk.press(.lift(bench), now: now))
+        after(1)
+        let (_, second) = try asked(desk.press(.lift(press), now: now))
+        XCTAssertEqual(desk.answered(first, try reply("lift", "lift"), now: now), [])
+        XCTAssertNil(desk.lift?.read)
+        _ = desk.answered(second, try reply("lift", "lift-flat"), now: now)
+        XCTAssertEqual(desk.lift?.read?.title, "Overhead Press")
+        // its menu's list while the numbers of the open one are out: the new one's are asked for, the old one's are nobody's
+        after(1)
+        let (_, third) = try asked(desk.step(.load, 1))
+        let (_, list) = try asked(desk.press(.tap(.page("swap:" + bench)), now: now))
+        _ = desk.answered(list, try reply("choose", "choose"), now: now)
+        after(1)
+        let (swap, _) = try asked(desk.press(.pick("Arnold Press"), now: now))
+        XCTAssertEqual(swap, .programmeRead(what: "lift", key: bench, fields: ["swap": "Arnold Press"], text: nil))
+        XCTAssertEqual(desk.answered(third, try reply("lift", "lift-flat"), now: now), [])
+        XCTAssertNil(desk.lift?.read)
+    }
+
+    /// One that was open with its numbers and is gone by a change closes without a word: the change has its own, and its Undo.
+    func testTheOpenOneGoesByAChange() throws {
+        try open()
+        try lift(bench, "lift")
+        let orders = desk.moved(logs: 8)
+        XCTAssertEqual(orders.count, 2)
+        for case .ask(.programmeRead(what: "lift", _, _, _), let source) in orders { XCTAssertEqual(desk.answered(source, .refused("stale", field: nil, words: nil), now: now), []) }
+        XCTAssertNil(desk.lift)
+    }
+
+    // MARK: A press at work
+
+    /// Nobody answered: the same press again carries the same number, so it can be done once at most; another one is another.
+    func testAPressNobodyAnsweredIsTheSamePress() throws {
+        try open()
+        try lift(bench, "lift")
+        _ = desk.step(.load, 1)
+        func nonce(_ orders: [Desk.Order]) throws -> (String, Desk.Source) {
+            let (intent, source) = try asked(orders)
+            guard case .programmeAct(_, _, _, let n) = intent else { throw NothingOfTheKind() }
+            return (n, source)
+        }
+        let (first, a) = try nonce(desk.press(.save, now: now))
+        XCTAssertEqual(desk.answered(a, .failed, now: now), [.failed])
+        XCTAssertNotNil(desk.lift, "it is all still there")
+        let (second, b) = try nonce(desk.press(.save, now: now))
+        XCTAssertEqual(second, first)
+        XCTAssertEqual(desk.answered(b, .failed, now: now), [.failed])
+        _ = desk.step(.load, 1)
+        let (third, c) = try nonce(desk.press(.save, now: now))
+        XCTAssertNotEqual(third, first)
+        // and the first one's numbers typed once more are not that lost press: another one has come between
+        XCTAssertEqual(desk.answered(c, .failed, now: now), [.failed])
+        _ = desk.step(.load, 1)
+        let (between, d) = try nonce(desk.press(.save, now: now))
+        XCTAssertEqual(desk.answered(d, .refused("busy", field: nil, words: nil), now: now), [])
+        _ = desk.step(.load, -1)
+        let (once, e) = try nonce(desk.press(.save, now: now))
+        XCTAssertFalse([first, third, between].contains(once))
+        // refused is done with: the next one is new
+        XCTAssertEqual(desk.answered(e, .refused("invalid", field: "load", words: "No."), now: now), [])
+        let (fourth, _) = try nonce(desk.press(.save, now: now))
+        XCTAssertNotEqual(fourth, once)
+    }
+
+    func testWhatARefusalDoes() throws {
+        for (code, orders) in [("busy", []), ("failed", []), ("off", [.leave]), ("bad-args", [.failed]), ("odd", [.failed])] as [(String, [Desk.Order])] {
+            desk = Desk(place: .plan(week: nil, day: nil), seed: "s", logs: 7)
+            try open()
+            try lift(bench, "lift")
+            let (_, act) = try asked(desk.press(.tap(.act("main:" + press, value: nil)), now: now))
+            XCTAssertEqual(desk.answered(act, .refused(code, field: nil, words: nil), now: now), orders, code)
+            XCTAssertNotNil(desk.lift, code)
+            XCTAssertNil(desk.working, code)
+        }
+        after(1)
+        let (_, act) = try asked(desk.press(.tap(.act("main:" + press, value: nil)), now: now))
+        let orders = desk.answered(act, .refused("stale", field: nil, words: nil), now: now)
+        XCTAssertEqual(orders.first, .gone)
+        XCTAssertNil(desk.lift, "what it stood on is not there any more")
+        XCTAssertEqual(orders.count, 2, "and the programme is read again")
+    }
+
+    // MARK: Two quick taps
+
+    func testWhatAPressPutUnderTheFingerRests() throws {
+        try open()
+        _ = desk.press(.lift(bench), now: now)
+        after(0.3)
+        XCTAssertEqual(desk.press(.close, now: now), [])
+        XCTAssertNotNil(desk.lift, "the second of two quick taps")
+        after(0.06)
+        XCTAssertEqual(desk.press(.close, now: now), [])
+        XCTAssertNil(desk.lift)
+        // one taken off: the row behind it has moved up, and rests longer, from the change on
+        after(1)
+        let (_, act) = try asked(desk.press(.tap(.act("off:" + bench, value: nil)), now: now))
+        after(2)
+        _ = desk.answered(act, .ok(["ok": true]), now: now)
+        after(0.8)
+        XCTAssertEqual(desk.press(.lift(press), now: now), [])
+        XCTAssertNil(desk.lift)
+        XCTAssertEqual(desk.press(.week(5), now: now), [])
+        XCTAssertEqual(desk.week, 5, "looking somewhere else never rests")
+        after(0.11)
+        XCTAssertEqual(desk.press(.lift(press), now: now).count, 1)
+    }
+
+    func testTheOpenOneClosesByItsOwnRow() throws {
+        try open()
+        try lift(bench, "lift")
+        XCTAssertEqual(desk.press(.lift(bench), now: now), [])
+        XCTAssertNil(desk.lift)
+    }
+
+    // MARK: The menu, the foot of a day
+
+    func testTheMenusActs() throws {
+        // what is left open after each: the exercise stays where it is still about it
+        for (id, stays) in [("main:" + bench, true), ("place:" + bench, true), ("coach:" + bench, true), ("off:" + bench, false), ("reset:3/Push", true), ("order:3/Push", true), ("back:3/Pull/Barbell Curl", true)] {
+            desk = Desk(place: .plan(week: nil, day: nil), seed: "s", logs: 7)
+            try open()
+            try lift(bench, "lift")
+            _ = desk.step(.load, 1)
+            let (intent, act) = try asked(desk.press(.tap(.act(id, value: id.hasPrefix("place") ? "1" : nil)), now: now))
+            XCTAssertEqual(intent, .programmeAct(id: id, value: id.hasPrefix("place") ? "1" : nil, fields: nil, nonce: "s-\(try number(act))"))
+            let orders = desk.answered(act, .ok(["ok": true]), now: now)
+            XCTAssertEqual(desk.lift != nil, stays, id)
+            XCTAssertEqual(desk.lift?.fields, stays ? (id.hasPrefix("coach") ? [:] : ["load": "190"]) : nil, id)
+            XCTAssertTrue(orders.contains { if case .ask(.programmeRead(let what, _, _, _), _) = $0 { return what == "plan" } else { return false } }, id)
+        }
+    }
+
+    func testAScreenOfThePages() throws {
+        try open()
+        XCTAssertEqual(desk.press(.tap(.open("nextround", args: nil)), now: now), [.ask(.programmeOpen(id: "nextround"), .screen)])
+        XCTAssertEqual(desk.answered(.screen, .ok(["ok": true]), now: now), [])
+        XCTAssertEqual(desk.answered(.screen, .failed, now: now), [.failed])
+        XCTAssertEqual(desk.answered(.screen, .refused("busy", field: nil, words: nil), now: now), [])
+        XCTAssertEqual(desk.answered(.screen, .refused("stale", field: nil, words: nil), now: now).first, .gone)
+        after(1)
+        for tap in [ProgressTap.tab("coach"), .page("day:2026-10-06")] { XCTAssertEqual(desk.press(.tap(tap), now: now), [], "no such thing stands on this screen") }
+        XCTAssertNil(desk.list)
+    }
+
+    // MARK: The list
+
+    func testAnExerciseInPlaceOfAnother() throws {
+        try open()
+        try lift(press, "lift-flat")
+        _ = desk.step(.load, 1)
+        _ = desk.answer("only", "for")
+        let (list, source) = try asked(desk.press(.tap(.page("swap:" + press)), now: now))
+        XCTAssertEqual(list, .programmeRead(what: "choose", key: "swap:" + press, fields: nil, text: nil))
+        XCTAssertEqual(desk.press(.pick("Arnold Press"), now: now), [], "it is not there yet")
+        _ = desk.answered(source, try reply("choose", "choose"), now: now)
+        after(1)
+        XCTAssertEqual(desk.press(.pick("Hula Hoop"), now: now), [], "no row of it")
+        _ = desk.press(.pick("Arnold Press"), now: now)
+        XCTAssertNil(desk.list)
+        XCTAssertEqual(desk.lift?.fields, ["swap": "Arnold Press", "for": "only"], "its own numbers, for as long as was said")
+        XCTAssertEqual(desk.lift?.settled, false)
+        XCTAssertEqual(desk.step(.load, 1), [], "the old one's number is not the new one's")
+        XCTAssertEqual(desk.type("40", .load), [])
+        XCTAssertEqual(desk.lift?.fields, ["swap": "Arnold Press", "for": "only"])
+        XCTAssertEqual(desk.lift?.can, false)
+        after(1)
+        XCTAssertEqual(desk.press(.save, now: now), [])
+    }
+
+    func testASwapIsReadAndSaved() throws {
+        try open()
+        try lift(press, "lift-coach")
+        let (_, source) = try asked(desk.press(.tap(.page("swap:" + press)), now: now))
+        _ = desk.answered(source, try reply("choose", "choose"), now: now)
+        after(1)
+        let (read, second) = try asked(desk.press(.pick("Arnold Press"), now: now))
+        XCTAssertEqual(read, .programmeRead(what: "lift", key: press, fields: ["swap": "Arnold Press"], text: nil))
+        _ = desk.answered(second, try reply("lift", "lift-swap"), now: now)
+        XCTAssertEqual(desk.lift?.read?.title, "Arnold Press")
+        XCTAssertEqual(desk.lift?.text(.load), "35")
+        after(1)
+        XCTAssertEqual(try asked(desk.press(.save, now: now)).0, .programmeAct(id: "save:" + press, value: nil, fields: ["swap": "Arnold Press"], nonce: "s-\(5)"))
+    }
+
+    func testWhatIsLookedFor() throws {
+        try open()
+        let (_, source) = try asked(desk.press(.tap(.page("add:3/Push")), now: now))
+        XCTAssertEqual(desk.look("b"), [])
+        XCTAssertEqual(desk.look("be"), [])
+        XCTAssertEqual(desk.look("bench"), [])
+        let (read, second) = try asked(desk.answered(source, try reply("choose", "choose-add"), now: now))
+        XCTAssertEqual(read, .programmeRead(what: "choose", key: "add:3/Push", fields: nil, text: "bench"), "once, with all of it")
+        XCTAssertEqual(desk.list?.read?.lists.first?.title, "Fits this day", "better than nothing")
+        XCTAssertEqual(desk.list?.current, false)
+        _ = desk.answered(second, try reply("choose", "choose-found"), now: now)
+        XCTAssertEqual(desk.list?.current, true)
+        XCTAssertEqual(desk.look("bench"), [], "the same word")
+        after(1)
+        XCTAssertEqual(desk.press(.pick("Bench Press"), now: now), [], "on this day already")
+        let (add, act) = try asked(desk.press(.pick("bench"), now: now))
+        XCTAssertEqual(add, .programmeAct(id: "add:3/Push", value: "bench", fields: nil, nonce: "s-\(try number(act))"), "a name of the owner's own is picked as a row is")
+        XCTAssertNotNil(desk.list, "until it is there")
+        XCTAssertEqual(desk.answered(act, .refused("invalid", field: nil, words: "bench is on Push already."), now: now), [.say("bench is on Push already.")])
+        let (_, retry) = try asked(desk.press(.pick("bench"), now: now))
+        _ = desk.answered(retry, .ok(["ok": true]), now: now)
+        XCTAssertNil(desk.list)
+    }
+
+    // MARK: An empty day
+
+    func testAnEmptyDay() throws {
+        try open()
+        XCTAssertEqual(desk.ticked("Arms"), ["Close Grip Bench Press", "Barbell Curl", "Skull Crushers", "Hammer Curl", "Cable Crunch"], "all of them")
+        for name in ["Skull Crushers", "Cable Crunch", "Hammer Curl", "Hammer Curl"] { XCTAssertEqual(desk.press(.tick(day: "Arms", name: name), now: now), []) }
+        XCTAssertEqual(desk.ticked("Arms"), ["Close Grip Bench Press", "Barbell Curl", "Hammer Curl"], "in the page's order")
+        let (build, act) = try asked(desk.press(.build(day: "Arms"), now: now))
+        XCTAssertEqual(build, .programmeAct(id: "build:3/Arms", value: #"["Close Grip Bench Press","Barbell Curl","Hammer Curl"]"#, fields: nil, nonce: "s-\(try number(act))"))
+        _ = desk.answered(act, .ok(["ok": true]), now: now)
+        XCTAssertEqual(desk.ticked("Arms").count, 5, "all of them again, should the day be empty once more")
+        after(1)
+        for name in desk.ticked("Arms") { _ = desk.press(.tick(day: "Arms", name: name), now: now) }
+        XCTAssertEqual(desk.ticked("Arms"), [])
+        XCTAssertEqual(desk.press(.build(day: "Arms"), now: now), [], "none of them")
+        XCTAssertEqual(desk.ticked("Push"), [], "no empty day")
+    }
+
+    // MARK: A workout that is filed
+
+    private func openLog() throws {
+        desk = Desk(place: .log(key), seed: "s", logs: 7)
+        try open()
+    }
+
+    func testASetIsPutRight() throws {
+        try openLog()
+        XCTAssertEqual(desk.press(.set(lift: 0, set: 2), now: now), [], "all of it is there already")
+        XCTAssertEqual([desk.set?.name, desk.set?.text(.load), desk.set?.text(.count), desk.set?.effort], ["Bench Press", "185", "5", "10"])
+        XCTAssertEqual(desk.set?.can, false)
+        XCTAssertEqual(desk.step(.count, 1), [])
+        XCTAssertEqual(desk.answer("9", "effort"), [])
+        XCTAssertEqual(desk.type("185", .load), [])
+        XCTAssertEqual(desk.set?.can, true)
+        after(1)
+        let (save, act) = try asked(desk.press(.save, now: now))
+        XCTAssertEqual(save, .programmeAct(id: "log.set:\(key)/0/2", value: nil, fields: ["count": "6", "effort": "9"], nonce: "s-\(try number(act))"), "only what is another number now")
+        after(1)
+        XCTAssertEqual(desk.press(.set(lift: 1, set: 0), now: now), [])
+        XCTAssertEqual(desk.set?.name, "Bench Press", "no other one while it is at work")
+        XCTAssertEqual(desk.answered(act, .refused("invalid", field: "count", words: "Say how many reps, 200 at most."), now: now), [])
+        XCTAssertEqual(desk.set?.bad?.text, "Say how many reps, 200 at most.")
+        XCTAssertEqual(desk.step(.count, -1), [])
+        XCTAssertNil(desk.set?.bad)
+        let (_, second) = try asked(desk.press(.save, now: now))
+        let (again, _) = try asked(desk.answered(second, .ok(["ok": true]), now: now))
+        XCTAssertNil(desk.set)
+        XCTAssertEqual(again, .programmeRead(what: "log", key: key, fields: nil, text: nil))
+    }
+
+    /// Changed and changed back: Save has nothing to file and only closes.
+    func testASetChangedBack() throws {
+        try openLog()
+        _ = desk.press(.set(lift: 0, set: 0), now: now)
+        _ = desk.step(.load, 1)
+        _ = desk.step(.load, -1)
+        XCTAssertEqual(desk.set?.can, false)
+        after(1)
+        XCTAssertEqual(desk.press(.save, now: now), [])
+        XCTAssertNil(desk.set)
+    }
+
+    func testASetIsTakenOut() throws {
+        try openLog()
+        _ = desk.press(.set(lift: 1, set: 1), now: now)
+        XCTAssertEqual(desk.press(.less, now: now), [], "the sheet came up under the finger")
+        after(0.4)
+        let (less, act) = try asked(desk.press(.less, now: now))
+        XCTAssertEqual(less, .programmeAct(id: "log.less:\(key)/1/1", value: nil, fields: nil, nonce: "s-\(try number(act))"))
+        _ = desk.answered(act, .ok(["ok": true]), now: now)
+        XCTAssertNil(desk.set)
+    }
+
+    /// The workout was changed elsewhere: the open set stays only while it is that set.
+    func testASetThatIsAnotherOneNow() throws {
+        try openLog()
+        _ = desk.press(.set(lift: 0, set: 1), now: now)
+        let (_, source) = try asked(desk.again())
+        _ = desk.answered(source, try reply("log", "log"), now: now)
+        XCTAssertNotNil(desk.set)
+        let (_, second) = try asked(desk.again())
+        var o = try XCTUnwrap(FixtureFiles.json("programme/log.json").object), lifts = try XCTUnwrap(o["lifts"]?.array), bench = try XCTUnwrap(lifts[0].object)
+        bench["sets"] = .array(Array(try XCTUnwrap(bench["sets"]?.array).prefix(1)))
+        lifts[0] = .object(bench)
+        o["lifts"] = .array(lifts)
+        _ = desk.answered(second, .ok(.object(["ok": true, "log": .object(o)])), now: now)
+        XCTAssertNil(desk.set)
+    }
+
+    func testWhatItReallyWas() throws {
+        try openLog()
+        let (_, source) = try asked(desk.press(.tap(.page("log:\(key)/2")), now: now))
+        _ = desk.answered(source, try reply("choose", "choose-log"), now: now)
+        after(1)
+        let (name, act) = try asked(desk.press(.pick("Overhead Press"), now: now))
+        XCTAssertEqual(name, .programmeAct(id: "log.name:\(key)/2", value: "Overhead Press", fields: nil, nonce: "s-\(try number(act))"))
+        _ = desk.answered(act, .ok(["ok": true]), now: now)
+        XCTAssertNil(desk.list)
+    }
+
+    func testOneThatWasLeftOut() throws {
+        try openLog()
+        let (_, source) = try asked(desk.press(.tap(.page("log:\(key)")), now: now))
+        _ = desk.answered(source, try reply("choose", "choose-log"), now: now)
+        after(1)
+        let (read, first) = try asked(desk.press(.pick("Overhead Press"), now: now))
+        XCTAssertEqual(read, .programmeRead(what: "log", key: key, fields: nil, text: "Overhead Press"))
+        XCTAssertNil(desk.list)
+        XCTAssertEqual(desk.press(.save, now: now), [], "its numbers are on the way")
+        _ = desk.answered(first, try reply("log", "log-left-out"), now: now)
+        after(1)
+        XCTAssertEqual([desk.set?.name, desk.set?.text(.load), desk.set?.text(.count)], ["Overhead Press", "0", ""])
+        _ = desk.type("95", .load)
+        _ = desk.type("8", .count)
+        let (save, act) = try asked(desk.press(.save, now: now))
+        XCTAssertEqual(save, .programmeAct(id: "log.lift:\(key)", value: "Overhead Press", fields: ["load": "95", "count": "8"], nonce: "s-\(try number(act))"))
+        _ = desk.answered(act, .ok(["ok": true]), now: now)
+        XCTAssertNil(desk.set)
+    }
+
+    // MARK: Any order
+
+    /// The least a page can be: it answers a read with the very fields it was asked with, and does a press once for its nonce.
+    private struct Page {
+        var done: [String: Intent] = [:]
+        var twice = 0
+        static let plan = try? FixtureFiles.json("programme/plan.json")
+
+        static func words(_ f: [String: String]?) -> String { (f ?? [:]).sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " ") }
+
+        mutating func answer(_ i: Intent) -> ProgrammeDesk.Answer {
+            switch i {
+            case .programmeRead("plan", _, _, _): return .ok(.object(["ok": true, "plan": Self.plan ?? .null]))
+            case .programmeRead("lift", let key, let f, _):
+                func number(_ id: String, _ own: String, _ more: [String: JSONValue]) -> JSONValue { .object(["text": .string(f?[id] ?? own), "step": 1, "least": 0].merging(more) { $1 }) }
+                let said = Self.words(f)
+                return .ok(.object(["ok": true, "lift": .object([
+                    "key": .string(key ?? ""), "title": .string((key ?? "") + " " + (f?["swap"] ?? "")), "sub": "", "sets": "", "was": [], "load": number("load", "100", ["unit": "lb", "most": 900]),
+                    "many": number("sets", "4", ["word": "sets", "one": "set", "most": 20]), "count": number("count", "6", ["word": "reps", "one": "rep"]), "say": .string(said), "can": .bool(!said.isEmpty),
+                ])]))
+            case .programmeRead("choose", let key, _, let text):
+                return .ok(.object(["ok": true, "choose": .object(["key": .string(key ?? ""), "title": .string(text ?? ""), "by": [], "lists": [["rows": [["id": "Dips", "title": "Dips", "last": ""], ["id": "Rows", "title": "Rows", "last": ""]]]]])]))
+            case .programmeAct(_, _, _, let nonce):
+                if done[nonce] != nil { twice += 1 } else { done[nonce] = i }
+                return .ok(["ok": true])
+            default: return .ok(["ok": true])
+            }
+        }
+    }
+
+    /// Whatever is pressed and typed, and however late, lost or out of order the answers come: once all is quiet, what the page
+    /// said last is about what stands there; what somebody typed is never lost or put back; one press is at work at a time,
+    /// and none is ever done twice.
+    func testAnyOrderOfPressesAndAnswers() throws {
+        continueAfterFailure = false
+        for walk in 1...400 {
+            var seed = UInt64(walk) &* 0x9E37_79B9_7F4A_7C15
+            func roll(_ n: Int) -> Int {
+                seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17
+                return Int(seed % UInt64(n))
+            }
+            var desk = Desk(place: .plan(week: nil, day: nil), seed: "w\(walk)", logs: 7), page = Page(), out: [(Intent, Desk.Source)] = [], typed: [String: String] = [:], story: [String] = [], acts = 0
+            var now = Date(timeIntervalSince1970: 1000)
+            func take(_ orders: [Desk.Order]) {
+                for case .ask(let i, let s) in orders {
+                    out.append((i, s))
+                    if case .act = s { acts += 1 }
+                }
+                XCTAssertLessThanOrEqual(out.filter { if case .act = $0.1 { return true } else { return false } }.count, 1, "walk \(walk): \(story)")
+            }
+            /// The page does what it was asked; its answer comes, or is lost on the way.
+            func settle(_ k: Int, lost: Bool) {
+                let (intent, source) = out.remove(at: k), answer = page.answer(intent), was = desk.lift?.fields
+                take(desk.answered(source, lost ? .failed : answer, now: now))
+                if desk.lift != nil, was != nil { XCTAssertEqual(desk.lift?.fields, was, "walk \(walk): an answer moved what was typed: \(story)") }
+                if let l = desk.lift, let r = l.read { XCTAssertTrue(r.title.hasPrefix(l.key), "walk \(walk): \(r.title) under \(l.key): \(story)") }
+            }
+            take(desk.shown())
+            for _ in 0..<60 {
+                now = now.addingTimeInterval(Double(roll(8)) * 0.15)
+                let before = desk.lift?.key
+                switch roll(12) {
+                case 0: story.append("lift"); take(desk.press(.lift(["3/Push/A", "3/Push/B"][roll(2)]), now: now))
+                case 1, 2: story.append("step"); take(desk.step(Desk.Field.allCases[roll(3)], roll(2) * 2 - 1))
+                case 3: story.append("type"); take(desk.type(["", "5", "77", "x"][roll(4)], Desk.Field.allCases[roll(3)]))
+                case 4: story.append("save"); take(desk.press(.save, now: now))
+                case 5: story.append("list"); if let k = desk.lift?.key { take(desk.press(.tap(.page("swap:" + k)), now: now)) }
+                case 6: story.append("pick"); take(desk.press(.pick(["Dips", "Rows"][roll(2)]), now: now))
+                case 7: story.append("look"); take(desk.look(["", "d", "di"][roll(3)]))
+                case 8: story.append("close"); take(desk.press(.close, now: now))
+                case 9:
+                    if roll(4) > 0 { story.append("moved"); take(desk.moved(logs: roll(1000))) } else {
+                        story.append("away")
+                        desk.away()
+                        for k in out.indices.reversed() where roll(2) == 0 {
+                            let (i, source) = out.remove(at: k), done: Bool = { if case .programmeAct = i { return true } else { return false } }()
+                            XCTAssertEqual(desk.answered(source, .refused("off", field: nil, words: nil), now: now), [], "walk \(walk): \(story)")
+                            if done { acts -= 1 }
+                        }
+                        XCTAssertEqual(desk.moved(logs: roll(1000)), [])
+                        take(desk.shown())
+                    }
+                default: if !out.isEmpty { story.append("answer"); settle(roll(out.count), lost: roll(6) == 0) }
+                }
+                if before != desk.lift?.key { typed = [:] }
+                typed = desk.lift?.fields ?? [:]
+            }
+            while !out.isEmpty { settle(0, lost: false) }
+            if let l = desk.lift {
+                XCTAssertTrue(l.current, "walk \(walk): \(story)")
+                XCTAssertEqual(l.read?.say ?? "", Page.words(typed), "walk \(walk): \(story)")
+                XCTAssertEqual(l.read?.title, l.key + " " + (typed["swap"] ?? ""), "walk \(walk): another one's numbers: \(story)")
+                for f in Desk.Field.allCases { XCTAssertEqual(l.text(f), typed[f.rawValue] ?? ["load": "100", "sets": "4", "count": "6"][f.rawValue], "walk \(walk)") }
+            }
+            if let l = desk.list { XCTAssertEqual([l.current, l.read?.title == l.text], [true, true], "walk \(walk): \(story)") }
+            XCTAssertNil(desk.working, "walk \(walk)")
+            XCTAssertEqual(page.done.count + page.twice, acts, "walk \(walk): each press reached the page")
+        }
+    }
+
+    func testOneThatWasLeftOutHasNoNumbers() throws {
+        try openLog()
+        let (_, source) = try asked(desk.press(.tap(.page("log:\(key)")), now: now))
+        _ = desk.answered(source, try reply("choose", "choose-log"), now: now)
+        after(1)
+        let (_, first) = try asked(desk.press(.pick("Overhead Press"), now: now))
+        XCTAssertEqual(desk.answered(first, .failed, now: now), [.failed])
+        XCTAssertNil(desk.set)
+    }
+
+    /// The top of what lies there goes first.
+    func testCloseTakesTheTopOne() throws {
+        try open()
+        try lift(press, "lift-flat")
+        _ = desk.press(.tap(.page("swap:" + press)), now: now)
+        after(1)
+        _ = desk.press(.close, now: now)
+        XCTAssertNil(desk.list)
+        XCTAssertNotNil(desk.lift)
+        after(1)
+        _ = desk.press(.close, now: now)
+        XCTAssertNil(desk.lift)
+    }
+}

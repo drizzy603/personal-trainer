@@ -58,6 +58,7 @@ final class ProgrammeModelTests: XCTestCase {
         let p = try plan()
         XCTAssertEqual([p.title, p.lead, p.by, p.unit], ["Your programme", "Week 3 of 12", "Built by your coach", "lb"])
         XCTAssertEqual(p.now, 3)
+        XCTAssertEqual(p.day, "Push", "a Thursday")
         XCTAssertEqual(p.round, ProgrammePlan.Link(title: "Your next 12 weeks", sub: "Round 2 starts Mon, Dec 14", tap: .open("nextround", args: nil)))
         XCTAssertEqual(p.weeks.map(\.n), Array(1...12))
         XCTAssertEqual(p.weeks.map(\.work), [0.96, 0.96, 0.99, 0.86, 0.99, 1, 1, 0.86, 0.96, 0.97, 0.97, 0.85])
@@ -264,7 +265,7 @@ enum ProgrammeOut {
 
     static func plan(_ p: ProgrammePlan) -> JSONValue {
         Out.object([
-            ("title", Out.s(p.title)), ("lead", Out.s(p.lead)), ("by", Out.s(p.by)), ("now", W.n(p.now)), ("unit", Out.s(p.unit)), ("note", Out.s(p.note)), ("round", p.round.map(link)),
+            ("title", Out.s(p.title)), ("lead", Out.s(p.lead)), ("by", Out.s(p.by)), ("now", W.n(p.now)), ("day", Out.s(p.day)), ("unit", Out.s(p.unit)), ("note", Out.s(p.note)), ("round", p.round.map(link)),
             ("weeks", Out.list(p.weeks) { w in
                 Out.object([("n", W.n(w.n)), ("name", Out.s(w.name)), ("say", Out.s(w.say)), ("work", .number(w.work)), ("light", Out.yes(w.light)), ("gone", Out.yes(w.gone)), ("days", Out.list(w.days) { d in
                     Out.object([("id", Out.s(d.id)), ("name", Out.s(d.name)), ("when", Out.s(d.when)), ("rows", Out.list(d.rows) { row($0.exercise, load: $0.load) }),

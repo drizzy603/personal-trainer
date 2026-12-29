@@ -52,6 +52,8 @@ public struct ProgrammePlan: Equatable, Sendable {
     public let by: String
     /// The week it is, from 1: always one of `weeks`' own.
     public let now: Int
+    /// The day in front, by its id: today's, else the next one to come.
+    public let day: String
     /// "lb", "kg".
     public let unit: String
     /// "Today's workout keeps the plan it started with."
@@ -134,6 +136,7 @@ public struct ProgrammePlan: Equatable, Sendable {
         title = try need(try object(json), "title")
         lead = json["lead"]?.string ?? ""
         by = json["by"]?.string ?? ""
+        day = json["day"]?.string ?? ""
         unit = json["unit"]?.string ?? "lb"
         note = progressText(json["note"])
         weeks = listed(json["weeks"], "weeks", &out) { w, skips in
@@ -226,7 +229,7 @@ public struct ProgrammeLift: Equatable, Sendable {
         public let many: Many
         /// How many in each.
         public let count: WorkoutModel.Reps
-        /// `count` is a span or a list ("12 to 15"): it stands as it is until a number is typed in its place.
+        /// `count` is a span or a list ("12 to 15"): it is read, and nothing is typed in its place.
         public let fixed: Bool
         /// nil: a hold or a carry, of which nobody asks.
         public let effort: Effort?

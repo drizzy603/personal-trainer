@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-11"/>
+<meta name="build" content="20261229-12"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -14715,6 +14715,11 @@ function _pgSlots(cr){
   LIFT_TYPES.forEach(function(t){ var k=t.toLowerCase(); if(cr.weeks.some(function(w){ return ((w && w[k])||[]).length || _progOut(w, k).length; })) add(t); });
   return out;
 }
+// The day that stands in front: today's, else the next one to come. i: the weekday, 0 Monday.
+function _pgFront(slots, i){
+  var plan=getWeekPlanForWeek(currentWeek), next=[0,1,2,3,4,5,6].map(function(k){ return plan[(i+k)%7]; }).filter(function(d){ return d && d.isLift && slots.indexOf(d.type)>=0; })[0];
+  return next ? next.type : slots[0];
+}
 function _pgWhen(slot, wk){
   var on=[]; getWeekPlanForWeek(wk).forEach(function(d, i){ if(d && d.type===slot) on.push(_PG_DOW[i]); });
   return on.length ? _prgAnd(on) : 'Whenever you like';
@@ -14761,7 +14766,7 @@ function _pgWeek(cr, c, slots, work){
 }
 function _pgPlan(){
   var cr=getCustomRoutine(); if(!cr || !Array.isArray(cr.weeks) || !cr.weeks.length) return null;
-  var slots=_pgSlots(cr), work=_pgWork(cr), now=Math.min(cr.weeks.length, Math.max(1, currentWeek)), o={title:'Your programme', lead:'Week '+now+' of '+cr.weeks.length, by:_pgBy(cr), now:now, unit:_uW(),
+  var slots=_pgSlots(cr), work=_pgWork(cr), now=Math.min(cr.weeks.length, Math.max(1, currentWeek)), o={title:'Your programme', lead:'Week '+now+' of '+cr.weeks.length, by:_pgBy(cr), now:now, day:_pgFront(slots, (new Date().getDay()+6)%7), unit:_uW(),
     weeks:cr.weeks.map(function(w, c){ return _setTry(function(){ return _pgWeek(cr, c, slots, work[c]); }, {n:c+1, name:'Week '+(c+1), work:work[c], days:[]}); })};
   if(_runnerInProgress()) o.note='Today\u2019s workout keeps the plan it started with.';
   var set=_nextRoundSet(); o.round={title:'Your next '+_prgMany(cr.weeks.length, 'week'), sub:set ? 'Round '+((parseInt(cr.cycle,10)||1)+1)+' starts '+_nrStarts(set) : 'The same days and exercises, from where you stand now', tap:{open:'nextround'}};
@@ -14909,12 +14914,12 @@ function _pgPage(key){
 }
 // The page's own ways to it: over the native tab that stands, with nothing over it; false where its web screen is due.
 function _pgShow(to){
-  var key='pg:'+to; if(!_pgPage(key) || !_fpTabUp() || !_fp.shown[currentTab] || _fpSheetsOpen()) return false;
+  var key='pg:'+to; if(!_pgPage(key) || !_pgHere() || _fpSheetsOpen()) return false;
   if(currentTab==='settings') _setRouteTo([key]); else if(currentTab==='progress') _prgRouteTo([key]); else { _lgTo('', {path:[key]}); _fpPushModel('log', true); }
   return true;
 }
-var _pgBusy=false, _pgNonces=[], _pgWent=-1e9;
-function _pgHere(){ return _pgOn() && !!_fp.shown[currentTab] && !_fpAway(currentTab) && currentTab!=='coach'; }
+var _pgNonces=[], _pgWent=-1e9;
+function _pgHere(){ return _pgOn() && !!_FP_OVER[currentTab] && !!_fp.shown[currentTab]; }
 // Where it stands: a key, or '' once it is gone. That answers a route, and one stay is one step for Restore previous programme.
 function _pgIs(key){
   if(!_fpStr(key) && key!=='') return _prgNo('bad-args'); if(!_pgHere()) return _prgNo('off');
@@ -14934,8 +14939,8 @@ function _pgRead(what, key, f, text){
 function _pgAct(a){
   if(!_fpStr(a.id) || (a.value!=null && !_fpStr(a.value)) || (a.fields!=null && !_lgWords(a.fields)) || !_fpStr(a.nonce)) return _prgNo('bad-args');
   if(!_pgHere()) return _prgNo('off'); if(_pgNonces.indexOf(a.nonce)>=0) return {ok:true};
-  if(_pgBusy || (!a.id.indexOf('log.less:') && performance.now()-_pgWent<KIN_REST)) return _prgNo('busy');   // the set behind the one taken out has its number now
-  var r; _pgBusy=true; try{ r=_pgDo(a.id, a.value, a.fields); }catch(e){ _setFailed('act '+a.id.split(':')[0], e, 'programme'); r=_prgNo('failed'); } _pgBusy=false;
+  if(!a.id.indexOf('log.less:') && performance.now()-_pgWent<KIN_REST) return _prgNo('busy');   // the set behind the one taken out has its number now
+  var r; try{ r=_pgDo(a.id, a.value, a.fields); }catch(e){ _setFailed('act '+a.id.split(':')[0], e, 'programme'); r=_prgNo('failed'); }
   if(r.ok){ if(!a.id.indexOf('log.less:')) _pgWent=performance.now(); _pgNonces.push(a.nonce); if(_pgNonces.length>20) _pgNonces.shift(); }
   return r;
 }
