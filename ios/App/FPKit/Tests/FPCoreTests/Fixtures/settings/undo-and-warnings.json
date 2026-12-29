@@ -276,7 +276,7 @@
      "kind": "toggle",
      "title": "Training-day reminder",
      "on": true,
-     "sub": "19:00 on training days",
+     "sub": "7 PM on training days",
      "icon": "bell"
     },
     {

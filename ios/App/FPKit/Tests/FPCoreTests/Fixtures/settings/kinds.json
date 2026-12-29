@@ -18,7 +18,7 @@
     {"id": "workout", "head": "Workout", "rows": [
       {"id": "workout.weight", "kind": "choice", "title": "Weight", "spoken": "Weight unit", "icon": "dumbbell", "style": "segmented",
        "choices": [{"id": "lb", "label": "lb"}, {"id": "kg", "label": "kg"}], "chosen": "kg"},
-      {"id": "workout.reminder", "kind": "toggle", "title": "Training-day reminder", "sub": "7:00 on training days", "icon": "bell", "on": true},
+      {"id": "workout.reminder", "kind": "toggle", "title": "Training-day reminder", "sub": "7 AM on training days", "icon": "bell", "on": true},
       "not a row"
     ]},
     {"id": "data", "head": "Data", "rows": [

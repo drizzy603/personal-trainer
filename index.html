@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261228-26"/>
+<meta name="build" content="20261228-27"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -23872,7 +23872,7 @@ function _setWorkout(){
     _setSect('workout', '', [
       _setLine('workout.textsize', 'toggle', 'Follow iOS text size', {on:dyn, sub:dyn ? 'Up to 125%' : 'Off, fixed size', icon:'textformat.size'}),
       _setLine('workout.tabs', 'nav', 'Log tabs', {value:_setTry(function(){ return getLogTabs().map(_logTabLabel).join(', '); }, '') || 'None', icon:'rectangle.split.2x1', page:'tabs'}),
-      _setLine('workout.reminder', 'toggle', 'Training-day reminder', {on:rem, sub:rem ? _setTry(function(){ return _fmtHour(_reminderHour()); }, '09:00')+' on training days' : 'Off, rest timer alerts always on', icon:'bell'}),
+      _setLine('workout.reminder', 'toggle', 'Training-day reminder', {on:rem, sub:rem ? _setTry(function(){ return _hourSaid(_reminderHour()); }, '9 AM')+' on training days' : 'Off, rest timer alerts always on', icon:'bell'}),
       _setNote('workout.reminder.note', 'Reminders cover the next 4 weeks and refresh each time you open Fitness Programmer.')])
   ];
 }
@@ -26340,7 +26340,7 @@ function _wkSummary(s){
     return ['carry', function(){ return {kind:'ask', id:'carry:'+k.name, text:k.name+' went '+fmtW(k.to)+', '+_carryAsks(k)+' '+fmtW(k.from)+'.', note:'Carried on, the weeks to come start from there.', first:{title:'Carry it on', tap:{act:'carry:'+k.name}}}; }];
   }), [
     ['coach', function(){ return {kind:'coach', id:'coach', head:'Coach', text:_completeInsight(s, pct, s.label||_dayLabel(s.type)||'workout', false, true)}; }],
-    ['nudge', function(){ var h=_reminderHour(); return !E.nudge ? null : {kind:'ask', id:'nudge', text:'A nudge on training days, at '+(h%12||12)+(h<12 ? ' AM' : ' PM')+'?', note:'One notification, only on days with a workout planned.',
+    ['nudge', function(){ return !E.nudge ? null : {kind:'ask', id:'nudge', text:'A nudge on training days, at '+_hourSaid(_reminderHour())+'?', note:'One notification, only on days with a workout planned.',
       first:{title:'Turn it on', tap:{act:'nudge', value:'yes'}}, quiet:{title:'Not now', tap:{act:'nudge', value:'no'}}}; }],
     ['list', function(){ var l=_lgDoneList(s); if(l) l.rows.forEach(function(r){ delete r.more; }); return l; }]
   ]);
@@ -27489,7 +27489,7 @@ function renderSettings() {
               '<path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/>'+
             '</svg>'+
           '</div>'+
-          '<div class="settings-row-body"><div class="settings-row-title">Training-day reminder</div><div class="settings-row-sub">'+(notifOn?_fmtHour(_reminderHour())+' on training days \u00b7 next 4 weeks, refreshed each time you open Fitness Programmer':'Off \u2014 rest-timer alerts always on')+'</div></div>'+
+          '<div class="settings-row-body"><div class="settings-row-title">Training-day reminder</div><div class="settings-row-sub">'+(notifOn?_hourSaid(_reminderHour())+' on training days \u00b7 next 4 weeks, refreshed each time you open Fitness Programmer':'Off \u2014 rest-timer alerts always on')+'</div></div>'+
           '<span style="flex-shrink:0;padding:7px 14px;border-radius:12px;font-size:12px;font-weight:700;'+(notifOn?'background:var(--accent);color:var(--on-accent);':'background:var(--card2);color:var(--lite);border:1px solid var(--border);')+'">'+(notifOn?'On':'Off')+'</span>'+
         '</div>' : '')+
       '</div>';
@@ -29794,7 +29794,7 @@ function _reminderOfferHTML(){
   if(!_reminderDue()) return '';
   localStorage.setItem('kt_notif_offered','1');
   return '<div id="kt-cmp-remind" class="kt-cmp-insight" style="display:flex;align-items:center;gap:10px;">'+
-    '<div style="flex:1;min-width:0;">Want a nudge on training days? One notification at '+_fmtHour(_reminderHour())+', only on days with a session planned.</div>'+
+    '<div style="flex:1;min-width:0;">Want a nudge on training days? One notification at '+_hourSaid(_reminderHour())+', only on days with a session planned.</div>'+
     '<button class="btn btn-primary" style="padding:8px 12px;font-size:12px;flex-shrink:0;" onclick="_acceptReminderOffer()">Turn on</button>'+
   '</div>';
 }
@@ -29815,7 +29815,8 @@ function _reminderHour(){
   var med=hrs[Math.floor(hrs.length/2)];
   return Math.min(21, Math.max(6, med-1));
 }
-function _fmtHour(h){ return (h<10?'0':'')+h+':00'; }
+function _fmtHour(h){ return (h<10?'0':'')+h+':00'; }   // for a date to be read
+function _hourSaid(h){ return (h%12||12)+(h<12 ? ' AM' : ' PM'); }
 function cancelRestNotification(){
   // cancel() itself surfaces the iOS permission prompt when authorization is
   // undetermined — and this runs on every runner close. Nothing can be
@@ -29842,7 +29843,7 @@ function toggleDailyReminder(done){
     _notifPermission(function(ok){
       if(!ok){ showToast('Enable notifications for Fitness Programmer in iOS Settings','err'); render(); if(typeof done==='function') done(); return; }
       localStorage.setItem('kt_notif_daily','1');
-      _syncReminders(); showToast('Reminders on, '+_fmtHour(_reminderHour())+' on training days'); render();
+      _syncReminders(); showToast('Reminders on, '+_hourSaid(_reminderHour())+' on training days'); render();
       if(typeof done==='function') done();
     });
   }

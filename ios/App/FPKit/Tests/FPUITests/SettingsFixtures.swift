@@ -136,7 +136,7 @@ enum SettingsFixtures {
             section("workout", nil, dress([
                 row("workout.textsize", "toggle", "Follow iOS text size", ["icon": "textformat.size", "sub": "Up to 125%"]),
                 row("workout.tabs", "nav", "Log tabs", ["icon": "rectangle.split.2x1", "value": "Run, Body", "page": "tabs"]),
-                row("workout.reminder", "toggle", "Training-day reminder", ["icon": "bell", "sub": "19:00 on training days"]),
+                row("workout.reminder", "toggle", "Training-day reminder", ["icon": "bell", "sub": "7 PM on training days"]),
                 note("workout.reminder.note", "Reminders cover the next 4 weeks and refresh each time you open Fitness Programmer."),
             ])),
             section("coach", "AI Coach", dress(coach)),
