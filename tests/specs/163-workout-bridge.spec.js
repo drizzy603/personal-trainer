@@ -241,7 +241,7 @@ serial('the piece gone meanwhile: the page\'s own deck, open on the same exercis
 // ── A walk at random ──
 // Presses of what the model offers, sizes, tabs, sheets, questions and their answers, Undos, links, the watch, switches and
 // reloads in any order, one into the other, over a shell that takes up to .3 s for every call (a leg in ten refuses the
-// workout's present). At every frame: never the bare ground once something has stood there, never the page's own deck while
+// workout's present, and the Log's when that comes back in the same leg: without the Log there is no native workout). At every frame: never the bare ground once something has stood there, never the page's own deck while
 // nothing has taken the native workout away. At rest after each leg: what the page's own state asks for is on the glass, in
 // the size the shell has told, its model is the one that was sent last, the rest is one that can be, the draft on the disk
 // is the workout. It walks FP163_LEGS=<n> legs, and on until it has seen every state; another walk: FP163_SEED=<n>.
@@ -294,7 +294,7 @@ const LEG = (app, seed) => ev(app, async (seed) => {
     look(); await __w(rnd() < 0.3 ? 0 : rnd() * 320);
   }
   await __w(1000); look(); delete __fpShell.refuse.present;
-  const st = __fpShell.state(), sc = st.scene, rest = [], off = !!localStorage.getItem('kt_native_workout_off') || _fp.off.workout || '', there = _wkThere(), g = __glass(), sheets = _fpSheetsOpen();
+  const st = __fpShell.state(), sc = st.scene, rest = [], off = !!localStorage.getItem('kt_native_workout_off') || _fp.off.workout || _fp.off.log || '', there = _wkThere(), g = __glass(), sheets = _fpSheetsOpen();
   if ((sc.workout !== 'web') !== (there && !off)) rest.push('the workout is ' + sc.workout + ', there ' + there + ', off ' + off);
   if (sc.workout !== 'web' && _wk.size !== sc.workout) rest.push('its size here ' + _wk.size + ', on the glass ' + sc.workout);
   const up = currentTab === 'coach' ? _fpCoachMode() === 'native' : _fpUp(currentTab);
