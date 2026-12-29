@@ -24899,7 +24899,7 @@ function _prgPageTotals(){
   add('all', 'Since your first log', [S.length && _prgRow('all.workouts','Workouts',_prgNum(S.length)), vol>0 && _prgRow('all.lifted','Lifted',_prgNum(vol)+' '+_uW()), R.length && _prgRow('all.runs','Runs',_prgNum(R.length)),
     f.km>0 && _prgRow('all.distance','Distance run',_prgNum(_prgKm(f.km),1)+' '+_uD()), P.length && _prgRow('all.activities','Activities',_prgNum(P.length)), n && _prgRow('all.records','Records',_prgNum(n))], {sub:days.length ? _prgDate(days[0]) : undefined});
   var e=_avgRpe(28), r=f.fast && f.fast.run;
-  add('avg', 'Averages', [e>0 && _prgRow('avg.effort','Effort',e+' of 10',{sub:'Over the last 4 weeks'}), f.pace>0 && _prgRow('avg.pace','Pace of every run',_prgPace(f.pace)),
+  add('avg', 'Averages', [e>0 && _prgRow('avg.effort','Effort',_wkNative() ? _effortLeft(e) : e+' of 10',{sub:'Over the last 4 weeks'}), f.pace>0 && _prgRow('avg.pace','Pace of every run',_prgPace(f.pace)),
     r && _prgRow('avg.fastest','Fastest run',_prgPace(f.fast.pace),{sub:[fmtD(_runKm(r)), _prgDate(r.date)].filter(Boolean).join(', '), tap:_prgToDay(r.date)}), f.big && _prgRow('avg.week','Biggest running week',_prgNum(_prgKm(f.big.km),1)+' '+_uD(),{sub:_prgDate(f.big.monday) ? 'Week of '+_prgDate(f.big.monday) : undefined})]);
   var one=false;   // a change of volume counts the body the same in both (_volChange): said where the two figures alone say another
   add('lifted', 'Lifted per workout', _volumeByDay(8).map(function(d){ var v=d.data.map(function(p){ return Math.round(p.val); }), last=v[v.length-1], b=d.data[v.length-1].s;

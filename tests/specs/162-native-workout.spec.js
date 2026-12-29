@@ -870,7 +870,8 @@ pressing('what a set had to spare is said as the question asks it, on every scre
     const note = (e) => fallbackCoachCard({ type: 'lift', dayName: 'Push', exercises: [Object.assign({ isMain: true }, e)] }, true).message;
     o.notes = [{ name: 'Leg Curl', weight: 185 }, { name: 'Pull Up', weight: 0, rpe: 9 }, { name: 'Leg Curl', weight: 0, rpe: 6.5 }, { name: 'Leg Curl', weight: 185, rpe: 10 }].map(note);
     const all = getSessions(); all.forEach((s) => s.exercises.forEach((x) => { if (x.name === 'Bench Press') x.rpeLog = [8, 9, 9, 10]; })); lsSet('kt_sessions', all); o.limit = note({ name: 'Bench Press', weight: 195 });
-    FP_WORKOUT = false; o.deck = [_effortSaid(8), note({ name: 'Leg Curl', weight: 185 })]; return o;
+    const avg = () => [10, 9.7, 8.3, 8, 5.2].map((e) => { _avgRpe = () => e; return _prgPageTotals().blocks.find((b) => b.id === 'avg').rows.find((r) => r.id === 'avg.effort').value; }); o.avg = avg();
+    FP_WORKOUT = false; o.deck = [_effortSaid(8), note({ name: 'Leg Curl', weight: 185 })]; o.avgDeck = avg(); return o;
   });
   const LINES = ['195 lb \u00d7 4, 2 more possible', '115 lb \u00d7 6, 2 more possible', '60 lb \u00d7 10, 1 more possible', '35 lb \u00d7 12, 1 more possible', '55 lb \u00d7 12, 1 more possible'];
   same('the summary', got.end, LINES); same('the day it was filed on', got.day, LINES);
@@ -881,6 +882,8 @@ pressing('what a set had to spare is said as the question asks it, on every scre
     'Leg Curl is the main lift, at a load you choose. End each set with 3 to 4 more possible, and earlier if you slow down.',
     'Leg Curl is the main lift, at 185 lb. It may go to your limit today.']);
   same('and after a hard one', got.limit, 'Bench Press was close to your limit last time. Stay at 195 lb and stop one rep early.');
+  same('and an average', got.avg, ['to the limit', 'at most 1 more possible', '1 to 2 more possible', '2 more possible', '4 or more possible']);
+  same('beside the deck it stays a figure', got.avgDeck, ['10 of 10', '9.7 of 10', '8.3 of 10', '8 of 10', '5.2 of 10']);
   same('the deck asks in RPE, and its words stay', got.deck, ['effort 8', 'Leg Curl is the main lift, at 185 lb, effort 8. Stop one rep early if you slow down.']);
 });
 
