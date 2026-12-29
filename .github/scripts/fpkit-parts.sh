@@ -2,8 +2,8 @@
 # FPKit's iOS test parts (ios-build.yml, job fpkit-ios): the one place that names the classes a part runs, and the iOS
 # runtime each part runs on.
 #
-# The suite is cut into five groups: renders, tabs, stack and live run the classes named below, rest runs every other
-# test (it skips exactly the named classes, so a new test class always runs somewhere). Every group is two parts: GROUP
+# The suite is cut into eight groups: renders, tabs, stack, live, settings, log and workout run the classes named below,
+# rest runs every other test (it skips exactly the named classes, so a new test class always runs somewhere). Every group is two parts: GROUP
 # on iOS 27.0, built by the Xcode the app ships with, and GROUP-26 on iOS 26.5, built by the newest Xcode 26 (the job's
 # comment). The tab root and the native Coach tab support iOS 26 and later and FPKit iOS 17 and later, so the whole
 # suite runs on both runtimes: the parts are made from the groups, and no group can be left on one runtime alone.
@@ -17,6 +17,11 @@
 # on 27.0 build 63's live-reply and stream classes took 150 s: they are the live group. By rest's own rate (about 2.3
 # minutes of building, then 7.3 CI minutes per 100 Mac seconds) live takes about 13 minutes and rest about 11 on 27.0,
 # about 10 and 7 on 26.5.
+# From build 65 on the native Settings, Progress, Log and workout brought their classes, all of them into rest: on
+# 27 Dec it took 1081 s on the Mac (27.0; the workout's 260 not yet in it) beside 240 to 385 for the others, 18.7 minutes
+# on 26.5, and on 27.0 the step's 30 minutes ended it each time it got a machine. So they are three groups of their own:
+# settings (about 290 s on the Mac), log (400) and workout (400: the workout's classes and Progress'), and rest is back
+# at about 250. A new screen's classes join the lightest of the three, or make a group.
 #
 # Usage (from anywhere; the script finds the repo from its own path):
 #   fpkit-parts.sh args PART           PART's xcodebuild -only-testing / -skip-testing arguments, on one line
@@ -33,9 +38,12 @@ RENDERS="FPUITests/CoachHomeRenderTests FPUITests/CoachRenderTests"
 TABS="FPUITests/ShellBridgeTabsTests FPUITests/RootTabControllerTests"
 STACK="FPUITests/ScreenHostTests FPUITests/CoachHomeStoreTests FPUITests/CoachHomeViewTests"
 LIVE="FPUITests/CoachLiveTests FPUITests/ChatLiveScrollTests FPUITests/LiveRenderTests FPUITests/StreamTransportTests FPUITests/StreamBridgeTests FPUITests/ComposerTests FPCoreTests/StreamFixtureTests"
-PART_GROUPS="renders tabs stack live rest"
+SETTINGS="FPUITests/ShellBridgeSettingsTests FPUITests/SettingsViewTests FPUITests/SettingsFieldTests FPUITests/SettingsStoreTests"
+LOG="FPUITests/ShellBridgeLogTests FPUITests/LogScreenTests FPUITests/LogViewTests FPUITests/LogFormViewTests FPUITests/LogStoreTests"
+WORKOUT="FPUITests/ShellBridgeWorkoutTests FPUITests/WorkoutScreenTests FPUITests/WorkoutSheetTests FPUITests/WorkoutBarTests FPUITests/WorkoutStoreTests FPUITests/ShellBridgeProgressTests FPUITests/ProgressViewTests FPUITests/ProgressStackTests FPUITests/ProgressStoreTests"
+PART_GROUPS="renders tabs stack live settings log workout rest"
 # Every named class: what rest skips, what check and executed read.
-NAMED="$RENDERS $TABS $STACK $LIVE"
+NAMED="$RENDERS $TABS $STACK $LIVE $SETTINGS $LOG $WORKOUT"
 # The runtime of the parts named after their group: the one the Mac's gates run (the xcode-27 image also has 27.1).
 IOS_27=27.0
 # The runtime of the GROUP-26 parts: the newest iOS 26.x on macos-26 (its 26.2 and 26.4.1 run the iPhone 17 Pro
@@ -60,6 +68,9 @@ classes() {
     tabs) echo $TABS ;;
     stack) echo $STACK ;;
     live) echo $LIVE ;;
+    settings) echo $SETTINGS ;;
+    log) echo $LOG ;;
+    workout) echo $WORKOUT ;;
     rest) ;;
     *) return 1 ;;
   esac

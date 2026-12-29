@@ -55,7 +55,7 @@ expect "check on this repo" 0 "fpkit-parts: ok"
 run "$base" list
 expect "list" 0
 parts=$(printf '%s\n' "$out" | sed -n 's/^\([^ ]*\) (iOS \([0-9.]*\)):.*/\1@\2/p')
-[ "$(printf '%s\n' "$parts" | grep -c @)" -ge 10 ] && ok || bad "list printed $(printf '%s\n' "$parts" | grep -c @) parts, wanted 10 or more"
+[ "$(printf '%s\n' "$parts" | grep -c @)" -ge 16 ] && ok || bad "list printed $(printf '%s\n' "$parts" | grep -c @) parts, wanted 16 or more"
 for pr in $parts; do
   p=${pr%@*}
   v=${pr#*@}
@@ -68,12 +68,12 @@ for pr in $parts; do
       printf '%s\n' $parts | grep -qx "$p-26@26.5" && ok || bad "$p has no $p-26 on iOS 26.5" ;;
   esac
 done
-for g in renders tabs stack live rest; do
+for g in renders tabs stack live settings log workout rest; do
   printf '%s\n' $parts | grep -qx "$g@27.0" && ok || bad "no part $g on iOS 27.0"
 done
 
 # A GROUP-26 part runs exactly its group's tests; rest and rest-26 skip every named class and name none to run.
-for g in renders tabs stack live rest; do
+for g in renders tabs stack live settings log workout rest; do
   run "$base" args "$g"
   a=$out
   c=$code
@@ -91,6 +91,12 @@ run "$base" args live
 expect "args live" 0 "-only-testing:FPUITests/CoachLiveTests -only-testing:FPUITests/ChatLiveScrollTests -only-testing:FPUITests/LiveRenderTests -only-testing:FPUITests/StreamTransportTests -only-testing:FPUITests/StreamBridgeTests -only-testing:FPUITests/ComposerTests -only-testing:FPCoreTests/StreamFixtureTests"
 run "$base" args rest
 expect "args rest skips live's classes" 0 "-skip-testing:FPUITests/ComposerTests -skip-testing:FPCoreTests/StreamFixtureTests"
+expect "args rest skips the native Settings' classes" 0 "-skip-testing:FPUITests/ShellBridgeSettingsTests -skip-testing:FPUITests/SettingsViewTests"
+expect "args rest skips the native Log's classes" 0 "-skip-testing:FPUITests/ShellBridgeLogTests -skip-testing:FPUITests/LogScreenTests"
+expect "args rest skips the workout's classes" 0 "-skip-testing:FPUITests/ShellBridgeWorkoutTests -skip-testing:FPUITests/WorkoutScreenTests"
+expect "args rest skips Progress' classes" 0 "-skip-testing:FPUITests/ShellBridgeProgressTests -skip-testing:FPUITests/ProgressViewTests"
+run "$base" args workout
+expect "args workout runs the workout's classes and Progress'" 0 "-only-testing:FPUITests/WorkoutStoreTests -only-testing:FPUITests/ShellBridgeProgressTests"
 for p in nope rest-27 rest-26-26 -26 26 ""; do
   run "$base" args "$p"
   expect "args '$p'" 2 "no part '$p'"
@@ -124,6 +130,12 @@ expect "executed live on a log without CoachLiveTests" 1 "part live names FPUITe
 { suite "All tests"; suite KTUIProxyTests; suite StreamFixtureTests; ran 4; } > "$tmp/rest-live.log"
 run "$base" executed rest "$tmp/rest-live.log"
 expect "executed rest on a log with StreamFixtureTests" 1 "part rest ran StreamFixtureTests, which it skips"
+{ suite "All tests"; suite KTUIProxyTests; suite WorkoutScreenTests; ran 4; } > "$tmp/rest-workout.log"
+run "$base" executed rest "$tmp/rest-workout.log"
+expect "executed rest on a log with WorkoutScreenTests" 1 "part rest ran WorkoutScreenTests, which it skips"
+{ suite "All tests"; suite ShellBridgeLogTests; ran 4; } > "$tmp/log-part.log"
+run "$base" executed log "$tmp/log-part.log"
+expect "executed log on a log without LogScreenTests" 1 "part log names FPUITests/LogScreenTests, which ran no test"
 run "$base" executed rest-26 "$tmp/none.log"
 expect "executed rest-26 with no log" 2 "no test log"
 
@@ -150,13 +162,15 @@ slip() {
 slip "rest-26's row left out" workflow "/part: rest-26,/d" "fpkit-parts.sh has ["
 slip "rest-26 on an unquoted 26.5" workflow "/part: rest-26,/s/ios: '26.5'/ios: 26.5/" "rest-26@26.5(unquoted)"
 slip "renders on iOS 27.1" workflow "/part: renders,/s/ios: '27.0'/ios: '27.1'/" "renders@27.1"
-slip "tabs on any iOS 27" workflow "/part: tabs,/s/ios: '27.0'/ios: '27'/" "tabs@27]"
+slip "tabs on any iOS 27" workflow "/part: tabs,/s/ios: '27.0'/ios: '27'/" "tabs@27 workout"
 slip "a part the script does not know" workflow "/part: rest-26,/{p;s/part: rest-26,/part: rest-27,/;}" "rest-27@26.5"
 slip "a named class not declared" script 's#FPUITests/CoachRenderTests"#FPUITests/CoachRenderTestz"#' "no class CoachRenderTestz is declared"
 slip "a class named in two groups" script 's#^TABS="\(.*\)"$#TABS="\1 FPUITests/ScreenHostTests"#' "FPUITests/ScreenHostTests is named twice"
 slip "the GROUP-26 parts no longer made" script '/^for g in .PART_GROUPS; do PARTS=/d' "fpkit-parts.sh has ["
 slip "the 26 parts on iOS 26.4" script 's/^IOS_26=26\.5$/IOS_26=26.4/' "rest-26@26.4"
 slip "live-26's row left out" workflow "/part: live-26,/d" "fpkit-parts.sh has ["
+slip "workout's row left out" workflow "/part: workout,/d" "fpkit-parts.sh has ["
+slip "log-26 on iOS 27.0" workflow "/part: log-26,/s/ios: '26.5'/ios: '27.0'/" "log-26@27.0"
 
 echo "fpkit-parts-test: $checks checks, $failures failed"
 [ "$failures" -eq 0 ]
