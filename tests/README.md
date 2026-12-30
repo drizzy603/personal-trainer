@@ -308,8 +308,8 @@ function several places share, never a gate: a change that means to move a figur
 
 ## Native Settings (build 65)
 
-The page builds the list the iPhone draws (`_settingsModel`) and does what each row asks; CLAUDE.md's native Settings
-bullets say how. No spec draws the native list: the FPKit tests do (FPKit README, The native Settings).
+The page builds the list the iPhone draws (`_settingsModel`) and does what each row asks; `docs/notes/settings.md`
+says how. No spec draws the native list: the FPKit tests do (FPKit README, The native Settings).
 
 - **`lib/settings-states.js`** holds the phones both specs and the dump run on, as data only: `states(today)` gives, by
   name, a state's `seed` (localStorage over `seed-dump.json`; `bare: true` starts from no `kt_*` key but the seed's own)

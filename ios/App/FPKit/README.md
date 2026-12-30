@@ -46,13 +46,13 @@ the live reply with the finished reply's own builder and the chat draws it where
 `coachFetch`, `coachCancel` and `coachLive`, FPUI's `StreamTransport.swift`, CoachStore's live entry: see
 [The screen bridge](#the-screen-bridge-in-the-app) and [The live chat](#the-live-chat-coachstore)). Stop ends the request
 at once and keeps what was written; the confirm sheet in the shell's overlay window stands clear of the home indicator.
-The web chat and every one-shot call keep the page's own one-piece fetch. CLAUDE.md's typing replies bullets hold the
+The web chat and every one-shot call keep the page's own one-piece fetch. `docs/notes/coach.md` (typing replies) holds the
 page's half and the rules both sides keep.
 
 Build 65 makes the Settings tab native: the page builds one list (`SettingsModel`: rows of ten kinds, and the pages
 behind them), the iPhone draws it, and a press goes back as one of six `settings.*` intents. The page keeps every rule
 and every write, and its own sheets still open, over the native list (see
-[The native Settings](#the-native-settings-the-list-its-store-and-its-host)). CLAUDE.md's native Settings bullets hold
+[The native Settings](#the-native-settings-the-list-its-store-and-its-host)). `docs/notes/settings.md` holds
 the page's half.
 
 ## Targets
@@ -1413,7 +1413,7 @@ and a `.default` session alike) holds it, and native-chat's `typing` plants an o
 looking. The hub answers the watch from its cache either way, and the web view may never load; but UIKit can also
 connect the scene in the background, and then the page boots and says hello (seen on the iOS 26.5 simulator after a
 watch wake with the app killed: the store attached, in step, the breaker disarmed at bootDone, the marker idle). Both
-cases happen (CLAUDE.md's watch bullet says so too). The device checklist should cover a watch wake and a Health
+cases happen (`docs/notes/shell.md`'s watch bullet says so too). The device checklist should cover a watch wake and a Health
 delivery with the app killed, then Storage for breaker trips and crash markers.
 
 ### tests/native-store.sh
@@ -1545,7 +1545,7 @@ they do for the app linked against 27.x); the compiler and the SDK's Swift code 
 `@_alwaysEmitIntoClient`, `@backDeployed`) are Xcode 26.6's, not the app's. So FPKit must keep compiling with Xcode
 26.6, which cannot compile an API only the iOS 27 SDK declares, even behind `#available`, and the shipped pair, the Mac's
 own Xcode build on iOS 26.x, runs on the Mac: every FPKit iOS gate runs the whole suite on iOS 26.5 and 27.0 with the
-Xcode the app ships with, before every merge that touches FPKit (CLAUDE.md says so too; `tests/tools/fpkit-gate.sh`
+Xcode the app ships with, before every merge that touches FPKit (`docs/notes/testing.md` says so too; `tests/tools/fpkit-gate.sh`
 runs it, on iOS 27.2 as well).
 `.github/scripts/fpkit-parts.sh` is the one place that names the classes and each part's runtime; it makes the parts
 from the groups, so no group runs on one runtime alone. Its own test and `fpkit-sim.py`'s (`.github/scripts/*-test.sh`,
