@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261230-21"/>
+<meta name="build" content="20261230-22"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -13795,8 +13795,8 @@ function _progHisNow(w, slot, name, lent, kept){
     if(tg.ss) rv.ss=true; else delete rv.ss;
     r.rec=rv; _progUnmark(r);
   });
-  was=was.filter(function(n){ return !list.some(function(r){ return r && r.rec!==null && his(r)===n; }) && !ro().some(function(x){ return x && x.row && x.row.name===n; }); });
-  if(was.length) _progHisName(w, slot, was, name, rows.filter(function(r){ return as.indexOf(r)>=0; }));   // he goes on with the one the owner had put in its place
+  var swp=was; was=was.filter(function(n){ return !list.some(function(r){ return r && r.rec!==null && his(r)===n; }) && !ro().some(function(x){ return x && x.row && x.row.name===n; }); });
+  if(swp.length) _progHisName(w, slot, was, name, rows.filter(function(r){ return as.indexOf(r)>=0; }), swp);   // he goes on with the one the owner had put in its place
   if(_progRow(w, slot, name)) _progHisAgain(w, slot, name);
 }
 // The lift the owner made main on a day (Make main): row.mainBy='user', set by _progMainOf and
@@ -14563,11 +14563,16 @@ function _progStandHis(list, own){
 // curve if B has none.
 // A row of the coach's goes by another name now (his swap, or his change of one the owner had put in its place): what names his day by its names, the supersets of
 // those taken off and the order, says the new one. was: the names it had. An older place of the new name, of one he has no more, is none in the order.
-function _progHisName(w, slot, was, to, rows){
+// swp: the names of his that the owner's rows among these stood for; of two places by one name theirs is the plain one, his own exercise's the marked.
+function _progHisName(w, slot, was, to, rows, swp){
   var as=function(n){ return n && was.indexOf(n)>=0 ? to : n; }, its=function(r){ return !!r && rows.indexOf(r)<0 && r.rec!==null && ((r.rec && r.rec.name) || r.name)===to; };
   ((w.recOut && Array.isArray(w.recOut[slot])) ? w.recOut[slot] : []).forEach(function(x){ if(x && x.ssTo) x.ssTo=as(x.ssTo); if(x && x.ss) x.ss=as(x.ss); });
-  var ord=w.ord && w.ord[slot];   // the place is that of the one it stands for; one it had itself goes with that, unless another row of his is there for it
-  if(ord && ord.some(function(n){ return as(n)!==n; })) w.ord[slot]=ord.filter(function(n){ return n!==to || w[slot].some(its); }).map(as);
+  var ord=w.ord && w.ord[slot]; if(!ord) return;   // the place is that of the one it stands for; one it had itself goes with that, unless another row of his is there for it
+  var two=w[slot].some(its), ofIt=function(n){
+    var v=(''+n).replace(/\n$/, ''), both=ord.indexOf(v+'\n')>=0;
+    return swp.indexOf(v)>=0 ? v===n && (both || was.indexOf(v)>=0) : was.indexOf(v)>=0 && (v!==n)===both;
+  };
+  if(ord.some(ofIt)) w.ord[slot]=ord.filter(function(n){ return two || ofIt(n) || (''+n).replace(/\n$/, '')!==to; }).map(function(n){ return ofIt(n) ? (two ? to+'\n' : to) : n; });
 }
 function _progSwap(cr, slot, from, to, c, N, o){
   o=o||{};
@@ -14599,9 +14604,9 @@ function _progSwap(cr, slot, from, to, c, N, o){
     // The coach's swap is the programme's version: a removed superset opener comes back to the
     // new partner, a removed partner to the new opener (Restore left them unpaired).
     // Under an owner's swap they name the coach's lift, unless he has that one of its own as well.
-    var kept=(w.recOut && Array.isArray(w.recOut[slot])) ? w.recOut[slot] : [], was=[from];
-    rows.forEach(function(r){ var n=r.rec && r.rec.name; if(n && !_progRow(w, slot, n) && !kept.some(function(x){ return x && x.row && x.row.name===n; })) was.push(n); });
-    if(!o.markOwner) _progHisName(w, slot, was, to, rows);
+    var kept=(w.recOut && Array.isArray(w.recOut[slot])) ? w.recOut[slot] : [], was=[from], swp=[];
+    rows.forEach(function(r){ var n=r.rec && r.rec.name; if(n && n!==from) swp.push(n); if(n && !_progRow(w, slot, n) && !kept.some(function(x){ return x && x.row && x.row.name===n; })) was.push(n); });
+    if(!o.markOwner) _progHisName(w, slot, was, to, rows, swp);
     n++;
     if(j>c && _progRow(w,slot,to)){ rows.forEach(function(r){ _progDrop(w, slot, w[slot].indexOf(r), {coach:!o.markOwner, swap:to, mainTo:to}); }); lines.forEach(function(l){ delete l[j]; }); continue; }
     put[j]=1;
@@ -15004,7 +15009,6 @@ function _progResetSlot(cr, slot, c){
     swapped.forEach(function(b){
       if(swapped.filter(function(e){ return e.name===b.name; }).length>1) return;   // two rows of it that went back together are two
       var x=out.filter(function(e){ return e!==b && e.name===b.name && its(e); })[0]; if(!x || out.indexOf(b)<0) return;
-      if(ord){ var P=_progOrdAt(out, ord), xi=P[out.indexOf(x)]; if(xi>=0 && P[out.indexOf(b)]>=0 && xi!==P[out.indexOf(b)]){ ord=ord.slice(); ord.splice(xi, 1); } }   // the newer row's own place in his order goes with it
       out[out.indexOf(b)]=_progNewer(x, b);
       var q=out.indexOf(x); if(q>0 && out[q-1].ss) delete out[q-1].ss;   // what opened a superset with it (its old self too) opens none: it was in one with nobody, or with whatever stood behind (web 20261230-18)
       out.splice(q,1);
@@ -15070,7 +15074,13 @@ function _progMove(cr, slot, name, to, c, o){
   }
   return n;
 }
-function _progCoachNames(list){ return (list||[]).filter(function(r){ return r && r.rec!==null; }).map(function(r){ return (r.rec && r.rec.name) || r.name; }); }
+// What a row is called there. His exercise beside one of that name which the owner has put another in place of (he swapped to it) is the second by the
+// name, and has a mark: after a move nobody could tell which of the two places was whose (web 20261230-22).
+function _progOrdName(r, list){
+  var n=(r.rec && r.rec.name) || r.name;
+  return r.name===n && (list||[]).some(function(x){ return x && x.rec && x.rec.name===n && x.name!==n; }) ? n+'\n' : n;
+}
+function _progCoachNames(list){ return (list||[]).filter(function(r){ return r && r.rec!==null; }).map(function(r){ return _progOrdName(r, list); }); }
 // A lift put in at i, or one that left with no way back (n: 1 or -1): the places of those taken off before it move along.
 function _progOutShift(w, slot, i, n){
   var ro=(w.recOut && w.recOut[slot])||[];
@@ -15080,7 +15090,7 @@ function _progOutShift(w, slot, i, n){
 // counted anew: each stands right behind the nearest one the coach had before it.
 function _progOutPlaces(w, slot, ord){
   var ro=(w.recOut && w.recOut[slot])||[], day=w[slot]||[], all=day.slice(), had={}; if(!ro.length) return;
-  var is=function(r, n){ return !!r && r.rec!==null && ((r.rec && r.rec.name) || r.name)===n; };
+  var is=function(r, n){ return !!r && r.rec!==null && _progOrdName(r, day)===n; };
   ord.forEach(function(n, i){
     var E=ro.filter(function(x){ return x && is(x.row, n); }), e=E[E.length-1-(had[n]||0)], at=0; had[n]=(had[n]||0)+1;   // of two rows the one taken off last stood first
     if(!e || day.some(function(r){ return is(r, n); })) return;
@@ -15093,8 +15103,11 @@ function _progOrdGone(w, slot){ if(!w || !w.ord) return; delete w.ord[slot]; if(
 // The rows in the coach's order; one the order does not know (added since) stays behind the lift it stands behind.
 // The place of each row of a day in the coach's order, a list of his names; -1 where it has none.
 function _progOrdAt(list, ord){
-  var at={}, N=list.map(function(r){ return (r.rec && r.rec.name) || r.name; }), P=N.map(function(n){
+  var at={}, N=list.map(function(r){ return _progOrdName(r, list); }), find=function(n){
     var i=ord.indexOf(n, at[n]===undefined ? 0 : at[n]+1); if(i<0 && at[n]!==undefined) i=at[n]; else at[n]=i; return i;   // an exercise in two rows has two places
+  }, P=N.map(function(n, x){
+    var i=find(n), v=(''+n).replace(/\n$/, ''); if(i>=0 || list[x].rec===null) return i;
+    return v===n ? find(n+'\n') : ord.indexOf(v)===ord.lastIndexOf(v) ? -1 : find(v);   // the other of the two is gone; an order from before the mark has the plain name twice
   });
   // Of the two the one that opens a superset has the place before its partner: by the name alone the lighter sets had the heavy one's (web 20261230-13).
   // The partner of one that opens a superset has the place behind it.
