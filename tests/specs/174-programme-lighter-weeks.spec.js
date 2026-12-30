@@ -26,6 +26,22 @@ serial('A: a weight in a lighter week: typed for it, it stands; known from worki
   eq(await loads(swap('arms', 'Barbell Curl', 'Preacher Curl', 100), 'arms', 'Preacher Curl', [3, 4, 5]), ['-', '60', '100'], 'and nothing beside it: six tenths');
 }));
 
+serial('A: a weight known from working weeks, given in a lighter one, starts at the next working week that has the lift', () => using({ seed: seed() }, async (app, p) => {
+  const loads = async (...a) => (await made(p, ...a)).map((x) => x.split(' ').pop());
+  eq(await loads("(cr) => { cr.weeks[4].push = cr.weeks[4].push.filter((r) => r.name !== 'Overhead Press'); _progCarryLoad(cr, 'push', 'Overhead Press', 3, 110, { workScale: true }); }", 'push', 'Overhead Press', [3, 4, 5, 6, 7, 8, 9]), ['100', '70', '-', '110', '110', '77.5', '110'], 'week 5 has none of it');
+  eq(await loads("(cr) => { cr.weeks[3].push[2].weight = 0; _progSwap(cr, 'push', 'Cable Fly', 'Pec Deck', 3, 40, { workScale: true, markOwner: true }); }", 'push', 'Pec Deck', [3, 4]), ['-', '27.5'], 'in the place of one without a weight there: seven tenths of 40, as the others beside it');
+}));
+
+serial('A: the coach\u2019s swap goes by its new name in the order kept of that day, and leaves another day\u2019s', () => using({ seed: seed() }, async (app, p) => {
+  eq(await p.evaluate(() => { const cr = JSON.parse(JSON.stringify(getCustomRoutine())); cr.weeks[3].ord = { pull: ['Pull Up', 'Barbell Row', 'Plank'] }; cr.weeks[4].ord = { push: ['Cable Fly', 'Bench Press', 'Overhead Press', 'Triceps Pushdown'] };
+    _progSwap(cr, 'push', 'Cable Fly', 'Pec Deck', 3, 40, { workScale: true }); return [3, 4].map((i) => [cr.weeks[i].push.find((r) => r.name === 'Pec Deck').weight, cr.weeks[i].ord]); }), [[27.5, { pull: ['Pull Up', 'Barbell Row', 'Plank'] }], [40, { push: ['Pec Deck', 'Bench Press', 'Overhead Press', 'Triceps Pushdown'] }]], 'two thirds of 40 in the lighter week, as the one before it had');
+}));
+
+serial('A: changed set by set, a row\u2019s own weight is its first set\u2019s', () => using({ seed: seed() }, async (app, p) => {
+  const run = (k, lb) => p.evaluate(([k, lb]) => { const cr = JSON.parse(JSON.stringify(getCustomRoutine())); Object.assign(cr.weeks[2].push[0], { sets: 3, reps: [5, 8, 8], weight: 225, weights: [225, 185, 185] }); _progEditRun(cr, 'push', 'Bench Press', 2, k, { weight: lb }, { markOwner: true }); const r = cr.weeks[2].push[0]; return [r.weight, r.weights]; }, [k, lb]);
+  eq([await run(0, 235), await run(1, 195)], [[235, [235, 185, 185]], [225, [225, 195, 195]]], 'the top set, and the two after it');
+}));
+
 serial('A: two rows of one lift, both the owner\u2019s, are made one row of the owner\u2019s', () => using({ seed: seed() }, async (app, p) => {
   eq(await p.evaluate(() => { const w = { push: [{ name: 'Bench Press', sets: 3, reps: 5, weight: 185 }, { name: 'Dips', sets: 1, reps: 5, weight: 40, rec: null }, { name: 'Dips', sets: 2, reps: 8, weight: 25, rec: null }] }, did = _progMergeLift(w, 'push', 'Dips'); return [did, w.push.length, w.push[1].sets, w.push[1].rec === null]; }), [true, 2, 3, true], 'three sets, and no version of the coach\u2019s');
 }));

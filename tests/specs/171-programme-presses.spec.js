@@ -124,6 +124,44 @@ serial('B: a weight and a swap leave the superset its second row is in; other se
   await one(p, 'save:3/Pull/Barbell Row', null, { swap: 'Chest Supported Row' }, 'Chest Supported Row instead of Barbell Row from week 3 on, with 4 sets: 5, 8, 8, 8 at a weight you choose as you train', async () => eq(await pull(3), 'Barbell Curl 50 x 3, Chest Supported Row 0 x 1, Chest Supported Row+ 0 x 3, Face Pull 40 x 3', 'each in its place'));
   await press(p, 'save:3/Pull/Barbell Row', null, { sets: '5' }); eq(await pull(3), 'Barbell Curl 50 x 3, Barbell Row 200/160/160/160/160 x 5, Face Pull 40 x 3', 'the five sets the sheet spoke of'); eq(await pull(9), await pull(3), 'and in the weeks after it');
 }));
+// Taken off, another one moved, and back: the row that opens the superset stands before its partner, the other one behind the lift it follows. The coach's
+// order is kept by names, and both rows have one name: Back to the coach's day gave the lighter sets the heavy one's place (30 Dec 2026).
+serial('B: the coach\u2019s day and his order have the two rows as he wrote them, whichever stands first now', () => using({ seed: TWO() }, async (app, p) => {
+  await p.evaluate(() => { getCustomRoutine().weeks.forEach((w) => { w.pull[2].ss = true; }); setCustomRoutine(getCustomRoutine()); });
+  const pull = (w) => p.evaluate((w) => getCustomRoutine().weeks[w - 1].pull.map((r) => r.name + (r.isMain ? '*' : '') + (r.ss ? '+' : '') + ' ' + r.weight + ' x ' + r.sets).join(', '), w), WAS = 'Barbell Curl 50 x 3, Barbell Row* 200 x 1, Barbell Row+ 160 x 3, Face Pull 40 x 3'; eq(await pull(3), WAS, 'as the coach wrote it');
+  await press(p, 'off:3/Pull/Barbell Row'); await press(p, 'place:3/Pull/Barbell Curl', '1'); await press(p, 'back:3/Pull/Barbell Row'); eq([await pull(3), await pull(9)], Array(2).fill('Barbell Row+ 160 x 3, Face Pull 40 x 3, Barbell Curl 50 x 3, Barbell Row* 200 x 1'), 'each beside its own');
+  const now = await raw(p); await press(p, 'order:3/Pull'); eq([await pull(3), await pull(9)], [WAS, WAS], 'his order'); await undo(p); eq(await raw(p), now, 'and the way back');
+  await press(p, 'place:3/Pull/Barbell Curl', '0'); const one4 = await p.evaluate(() => getCustomRoutine().weeks[2].pull.filter((r) => r.name === 'Barbell Row').map((r) => [r.sets, r.reps, r.weights, !!r.isMain, !!r.ss])); eq(one4, [[4, [5, 8, 8, 8], [200, 160, 160, 160], true, true]], 'made one for another\u2019s new place, its sets stand as he has them, before the face pulls'); await undo(p); eq(await raw(p), now, 'and the way back');
+  await press(p, 'reset:3/Pull'); await p.click('.kt-close-sheet-btn[id]'); eq([await pull(3), await pull(9), await pull(2)], [WAS, WAS, WAS], 'and his day');
+}));
+serial('B: two rows that stand apart become one with no superset of its own; one the owner added stays behind the exercise it stands behind', () => using({ seed: TWO() }, async (app, p) => {
+  await p.evaluate(() => { getCustomRoutine().weeks.forEach((w) => { const [c, h, l, f] = w.pull; w.pull = [h, c, l, f]; }); setCustomRoutine(getCustomRoutine()); });
+  const pull = (w) => p.evaluate((w) => getCustomRoutine().weeks[w - 1].pull.map((r) => r.name + (r.ss ? '+' : '') + ' ' + [].concat(r.weights || r.weight).join('/') + ' x ' + r.sets).join(', '), w); eq(await pull(3), 'Barbell Row 200 x 1, Barbell Curl 50 x 3, Barbell Row 160 x 3, Face Pull 40 x 3', 'the heavy one first, the others after the curls');
+  await press(p, 'save:3/Pull/Barbell Row', null, { sets: '5' }); eq([await pull(3), await pull(9)], Array(2).fill('Barbell Row 200/160/160/160/160 x 5, Barbell Curl 50 x 3, Face Pull 40 x 3'), 'one row, where the first one stood'); await undo(p);
+  await press(p, 'place:3/Pull/Face Pull', '0'); await press(p, 'add:3/Pull', 'Hammer Curl'); await press(p, 'place:3/Pull/Hammer Curl', '1'); eq(await names(p, 'Pull', 3), 'Face Pull, Hammer Curl, Barbell Row, Barbell Curl', 'moved, and one added behind the first');
+  await press(p, 'order:3/Pull'); eq([await names(p, 'Pull', 3), await names(p, 'Pull', 9)], Array(2).fill('Barbell Row, Barbell Curl, Face Pull, Hammer Curl'), 'the coach\u2019s order, and the added one goes with the face pulls');
+}));
+// The sheet's weight is that of the heaviest set. With the lighter row first and a superset on the heavy one, 110 typed became 110 and 137.5 (30 Dec 2026, found at random).
+serial('B: the weight typed is the heaviest set\u2019s, also where the lighter row stands first', () => using({ seed: TWO() }, async (app, p) => {
+  await p.evaluate(() => { getCustomRoutine().weeks.forEach((w) => { const [c, h, l, f] = w.pull; h.ss = true; w.pull = [c, l, h, f]; }); setCustomRoutine(getCustomRoutine()); });
+  const pull = (w) => p.evaluate((w) => getCustomRoutine().weeks[w - 1].pull.map((r) => r.name + (r.ss ? '+' : '') + ' ' + r.weight + ' x ' + r.sets).join(', '), w), WAS = 'Barbell Curl 50 x 3, Barbell Row 160 x 3, Barbell Row+ 200 x 1, Face Pull 40 x 3', of = (l, h) => WAS.replace('160', l).replace('200', h); eq(await pull(3), WAS, 'the lighter sets first');
+  const sheet = await p.evaluate(() => { const o = _pgLift('3/Pull/Barbell Row'), t = _pgLift('3/Pull/Barbell Row', { load: '110', 'for': 'only' }); return [o.sets, o.load.text, t.say]; }); eq(sheet, ['4 sets: 8, 8, 8, 5 at 160 to 200 lb', '200', '4 sets: 8, 8, 8, 5 at 87.5 to 110 lb in week 3 alone.'], 'what the sheet says');
+  await one(p, 'save:3/Pull/Barbell Row', null, { load: '110', 'for': 'only' }, 'Barbell Row: 4 sets: 8, 8, 8, 5 at 87.5 to 110 lb in week 3 alone', async () => eq([await pull(3), await pull(5)], [of('87.5', '110'), WAS], 'week 3 alone'));
+  await one(p, 'save:3/Pull/Barbell Row', null, { load: '210', climb: 'hold' }, 'Barbell Row: 4 sets: 8, 8, 8, 5 at 167.5 to 210 lb from week 3 on', async () => eq([await pull(3), await pull(5), await pull(9)], Array(3).fill(of('167.5', '210')), 'and from there on'));
+  await quiet(p); eq(await press(p, 'save:3/Pull/Barbell Row', null, { load: '200' }), { ok: true }, 'the same weight'); eq([await toast(p), await pull(3)], ['', WAS], 'is no change'); await press(p, 'save:3/Pull/Barbell Row', null, { load: '160', 'for': 'only' }); eq(await pull(3), of('127.5', '160'), 'the lighter row\u2019s own is one');
+}));
+// Swapped in, or its weight taken away, neither row has one. The first weight typed went to the first row alone, and the exercise could not be changed, moved
+// or taken off any more: "stands twice, once with a weight and once without" (30 Dec 2026, found at random).
+serial('B: two rows without a weight take the one typed together, and can be changed again', () => using({ seed: TWO() }, async (app, p) => {
+  await p.evaluate(() => { getCustomRoutine().weeks.forEach((w) => { w.pull[2].ss = true; }); setCustomRoutine(getCustomRoutine()); });
+  const two = (n) => p.evaluate((n) => [3, 4, 5, 9].map((w) => getCustomRoutine().weeks[w - 1].pull.filter((r) => r.name === n).map((r) => r.weight + ' x ' + r.sets).join(' + ')), n), first = await p.evaluate(() => localStorage.getItem('kt_routine'));
+  await press(p, 'save:3/Pull/Barbell Row', null, { swap: 'Chest Supported Row' }); eq(await two('Chest Supported Row'), Array(4).fill('0 x 1 + 0 x 3'), 'swapped in, with no weight known');
+  const sheet = await p.evaluate(() => _pgLift('3/Pull/Chest Supported Row', { load: '105', climb: 'hold' }).next.slice(2, 5)); eq(sheet, [105, 62.5, 105], 'the picture over Save');
+  eq(await press(p, 'save:3/Pull/Chest Supported Row', null, { load: '105', climb: 'hold' }), { ok: true }, 'typed'); eq(await two('Chest Supported Row'), ['105 x 1 + 105 x 3', '62.5 x 1 + 62.5 x 3', '105 x 1 + 105 x 3', '105 x 1 + 105 x 3'], 'both, and six tenths of it in a lighter week');
+  eq(await press(p, 'save:3/Pull/Chest Supported Row', null, { load: '110', climb: 'hold' }), { ok: true }, 'and again'); eq((await two('Chest Supported Row'))[0], '110 x 1 + 110 x 3', 'both'); eq(await press(p, 'off:3/Pull/Chest Supported Row'), { ok: true }, 'and off');
+  await p.evaluate((was) => { localStorage.setItem('kt_routine', was); _lsCache = {}; }, first); await press(p, 'save:3/Pull/Barbell Row', null, { load: '0', 'for': 'only' }); eq(await two('Barbell Row'), ['0 x 1 + 0 x 3', '200 x 1 + 160 x 3', '200 x 1 + 160 x 3', '200 x 1 + 160 x 3'], 'none in week 3 alone');
+  eq(await press(p, 'save:3/Pull/Barbell Row', null, { load: '105', climb: 'hold' }), { ok: true }, 'typed from there on'); eq(await two('Barbell Row'), ['105 x 1 + 105 x 3', '62.5 x 1 + 50 x 3', '105 x 1 + 85 x 3', '105 x 1 + 85 x 3'], 'where they had one, the lighter row keeps its share: 160 of 200');
+}));
 serial('B: one with a weight and one without cannot be one: it is said, and nothing is done to half of it', () => using({ seed: TWO(true) }, async (app, p) => {
   const was = await raw(p), WHY = 'Barbell Row stands twice on Pull, once with a weight and once without. Ask the Coach to make it one.', got = []; for (const a of [['off:3/Pull/Barbell Row'], ['save:3/Pull/Barbell Row', null, { load: '205' }], ['main:3/Pull/Barbell Row'], ['place:3/Pull/Face Pull', '0'], ['place:3/Pull/Barbell Row', '0']]) got.push((await press(p, ...a)).text);
   eq(got, [WHY, WHY, WHY, WHY, WHY], 'why not'); eq(await raw(p), was, 'nothing written'); const o = await p.evaluate(() => _pgLift('3/Pull/Barbell Row')); eq([o.over, o.load, o.menu], [{ text: WHY }, undefined, undefined], 'its sheet says so before a press');
@@ -273,4 +311,38 @@ serial('F: taken off and put back one at a time in any order, a day keeps its or
     return { bad: bad.slice(0, 1), back };
   }, seedNo);
   assert(!out.bad.length && out.back > 150, 'seed ' + seedNo + ': ' + J(out).slice(0, 1500));
+}));
+
+// The same where the coach wrote an exercise in two rows of a day, from week 6 on with the second one in a superset. A change for one week
+// alone had made one row of them in every week after it, and no press at random ever met one (30 Dec 2026).
+serial('H: at random where one stands in two rows: no week but those it is for, never a third row, nor one with a weight beside one without, the coach\u2019s day comes back, Undo to the byte', () => using({ seed: TWO() }, async (app, p) => {
+  const seedNo = Number(process.env.FP171_SEED) || (Date.now() % 1e6);
+  const out = await p.evaluate((seedNo) => {
+    let x = seedNo, did = 0, only = 0, whole = 0, drawn = 0; const R = (n) => { x = (x * 1103515245 + 12345) & 0x7fffffff; return (x >> 8) % n; }, S = JSON.stringify, bad = [], N = ['Arnold Press', 'Lat Pulldown', 'Hammer Curl', 'Barbell Row', 'Face Pull', 'Dips'];
+    window._ktConfirm = (o) => o.onConfirm(); window.render = () => {}; { const cr = getCustomRoutine(), as = seedNo % 3; cr.weeks.forEach((w, i) => { const [c, h, l, f] = w.pull; w.pull = as === 0 ? [c, h, l, f] : as === 1 ? [c, l, h, f] : [h, c, l, f]; if (i > 4) w.pull[2].ss = true; }); setCustomRoutine(cr); }   // the heavy one first, the lighter one, or the two apart
+    const first = JSON.parse(localStorage.getItem('kt_routine')).weeks, per = (v, i) => (Array.isArray(v) ? v[Math.min(i, v.length - 1)] : v);
+    // a day as the runner reads it: every lift once, with its sets, the main one, and which stand in a superset (one that has become one row stands in none, as on the card). Which of the
+    // two rows comes first is held by hand above: after five or six presses on it and its partner the lighter one can still come back in front
+    const coachs = (w) => { const o = {}, l = w.pull || []; l.forEach((r) => { for (let i = 0; i < r.sets; i++) (o[r.name] = o[r.name] || []).push([per(r.reps, i), (r.weights && r.weights[i]) || r.weight, r.rpe]); }); const twice = (n) => l.filter((r) => r.name === n).length > 1 || (o[n] && n === 'Barbell Row'); if (o['Barbell Row']) o['Barbell Row'].sort(); return S([Object.keys(o).sort().map((n) => [n, o[n]]), l.filter((r) => r.isMain).map((r) => r.name), l.filter((r, i) => r.ss && !twice(r.name) && l[i + 1]).map((r) => r.name), l.some((r) => 'rec' in r || r.mainBy)]); };
+    const top = (w, name) => Math.max(0, ...(w.pull || []).filter((r) => r.name === name).map((r) => _rowTop(r)));
+    for (let n = 0; n < 150 && !bad.length; n++) {
+      const W = getCustomRoutine().weeks, off = []; W.forEach((z, i) => { if (i > 1 && _progOut(z, 'pull').length) off.push(i + 1); });
+      const what = ['save', 'save', 'save', 'save', 'add', 'off', 'main', 'place', 'back', 'order', 'coach', 'reset'][R(12)]; let w = 3 + R(10); if (/^(reset|back)$/.test(what) && off.length) w = off[R(off.length)];
+      const rows = W[w - 1].pull, r = R(2) && rows.some((q) => q.name === 'Barbell Row') ? 'Barbell Row' : rows.length ? rows[R(rows.length)].name : 'x', out0 = _progOut(W[w - 1], 'pull');
+      const f = what !== 'save' ? null : { swap: R(6) ? undefined : N[R(N.length)], load: R(3) ? undefined : String(R(6) ? 45 + R(50) * 5 : 0), sets: R(3) ? undefined : String(1 + R(6)), effort: R(4) ? undefined : String(6 + R(5)), 'for': R(2) ? 'on' : 'only', same: R(2) ? 'same' : 'every', climb: R(2) ? 'hold' : undefined };
+      const id = what + ':' + w + '/Pull' + (/^(add|order|reset)$/.test(what) ? '' : '/' + (what === 'back' && out0.length ? out0[R(out0.length)].row.name : r)), v = what === 'add' ? N[R(N.length)] : what === 'place' ? String(R(5)) : null;
+      const told = what === 'save' && _pgLift(w + '/Pull/' + r, f), was = localStorage.getItem('kt_routine'), o = _pgDo(id, v, f), now = localStorage.getItem('kt_routine'), A = JSON.parse(was).weeks, B = JSON.parse(now).weeks; if (o.ok) did++; else if (now !== was) bad.push([n, id, v, f, 'refused and written']);
+      if (f && f['for'] === 'only' && now !== was) only++;
+      B.forEach((b, i) => {
+        if (S(b.push) !== S(A[i].push) || ((i < w - 1 || (f && f['for'] === 'only' && i > w - 1)) && S(b) !== S(A[i]))) bad.push([n, id, v, f, 'week ' + (i + 1) + ' moved']);
+        const by = {}; b.pull.forEach((q) => { (by[q.name] = by[q.name] || []).push(q); }); Object.keys(by).forEach((q) => { if (by[q].length > 2 || (by[q].length > 1 && by[q].some((y) => y.rec === null || ((y.rec && y.rec.name) || y.name) !== 'Barbell Row'))) bad.push([n, id, v, f, 'week ' + (i + 1) + ': rows of ' + q, by[q]]); if (by[q].some((y) => _rowTop(y) > 0) && by[q].some((y) => !_rowTop(y))) bad.push([n, id, v, f, 'week ' + (i + 1) + ': one with a weight and one without', by[q].map((y) => _rowTop(y))]); });
+        if (new Set(b.pull.filter((q) => q.isMain).map((q) => q.name)).size > 1) bad.push([n, id, v, f, 'week ' + (i + 1) + ': two main lifts']);
+      });
+      if (told && o.ok && told.next && now !== was) { drawn++; const nm = f.swap || r, d = told.next.map((y, i) => (i >= w - 1 ? wDisp(top(B[i], nm)) || 0 : y || 0) - (y || 0)); if (d.some((y) => Math.abs(y) > 5)) bad.push([n, id, f, 'the picture', told.next, B.map((b) => top(b, nm))]); }   // to a plate: the two rows are rounded each for itself
+      if (what === 'reset' && o.ok) { whole++; B.forEach((b, i) => { if (i >= w - 1 && coachs(b) !== coachs(first[i])) bad.push([n, id, 'week ' + (i + 1) + ' is not the coach\u2019s again', coachs(b), coachs(first[i])]); }); }
+      if (o.ok && now !== was && !R(3)) { _toastUndo(); if (localStorage.getItem('kt_routine') !== was) bad.push([n, id, v, f, 'its Undo is not the byte']); }
+    }
+    return { bad: bad.slice(0, 3), did, only, whole, drawn };
+  }, seedNo);
+  assert(!out.bad.length && out.did > 50 && out.only > 3 && out.whole > 2 && out.drawn > 5, 'seed ' + seedNo + ': ' + J(out).slice(0, 1500));
 }));
