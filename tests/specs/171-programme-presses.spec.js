@@ -87,6 +87,12 @@ serial('B: the coach\u2019s main lift comes back over one the owner added', () =
   await one(p, 'coach:3/Push/Dips', null, null, 'Bench Press is the main lift again from week 3 on', async () => eq([(await has(p, 'Push', 3))[0].match(/[A-Z][a-z A-Z]+\*/g), await names(p, 'Push', 3)], [['Bench Press*'], 'Bench Press, Overhead Press, Cable Fly, Triceps Pushdown, Dips'], 'and Dips stays'));
 }));
 
+// Its weight is left to the owner. Added again, the first week alone had the one the app knows, unmarked: 35 lb in week 3, none in week 4, and Back to the coach's day kept it (30 Dec 2026, found at random).
+serial('B: one the coach wrote without a weight comes back without one, in every week', () => using({ seed: seed() }, async (app, p) => {
+  await p.evaluate(() => { const cr = getCustomRoutine(); cr.weeks.forEach((w) => { w.push[1] = { name: 'Arnold Press', sets: 3, reps: 10, weight: 0, rpe: 8 }; }); setCustomRoutine(cr); }); const arnold = () => p.evaluate(() => [3, 4, 5, 9, 12].map((w) => { const r = getCustomRoutine().weeks[w - 1].push.find((x) => x.name === 'Arnold Press'); return r && [r.weight, r.rec]; })), was = await raw(p);
+  await press(p, 'off:3/Push/Arnold Press'); eq(await arnold(), Array(5).fill(null), 'off'); await press(p, 'add:3/Push', 'Arnold Press'); eq(await arnold(), Array(5).fill([0, null]), 'and back as he wrote it'); const days = (t) => JSON.parse(t).weeks.map((w) => w.push); eq(days((await raw(p))[0]), days(was[0]), 'the day as it was, in all twelve');
+  await press(p, 'off:3/Pull/Face Pull'); await press(p, 'add:3/Pull', 'Arnold Press'); eq((await p.evaluate(() => [3, 5].map((w) => getCustomRoutine().weeks[w - 1].pull.find((x) => x.name === 'Arnold Press').weight))).every((x) => x >= 35), true, 'one that is new on a day has the weight known of it');
+}));
 serial('B: a starter plan\u2019s own numbers are the plan\u2019s, not a coach\u2019s', () => using({ seed: seed() }, async (app, p) => {
   await p.evaluate(() => { const cr = getCustomRoutine(); cr.starter = true; setCustomRoutine(cr); }); await press(p, 'save:3/Push/Overhead Press', null, { load: '100' });
   await one(p, 'coach:3/Push/Overhead Press', null, null, 'Overhead Press is as the plan had it from week 3 on', async () => eq((await has(p, 'Push', 3))[0].split(', ')[1], 'Overhead Press 95x3x10', 'its 95 lb'));

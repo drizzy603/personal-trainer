@@ -1,0 +1,65 @@
+// The programme's native screen pressed at random over programmes made at random (30 Dec 2026): in pounds and in kilos, with ranges, "Max", a list
+// of repetitions, holds, loads on top of body weight, sets that climb, an exercise some weeks do not have, a superset, lighter weeks here and there.
+// Spec 171's own random cases (E, G, H) know pounds and plain repetitions. FP175_RUNS programmes from FP175_SEED on, 60 presses each: about 50 a second.
+const { serial, J, eq, lift, plan, using } = require('../lib/workout')('175');
+const { assert } = require('../lib/harness');
+const RUNS = Number(process.env.FP175_RUNS || 150), SEED = Number(process.env.FP175_SEED || (Date.now() % 1e6));
+
+serial('at random, days of every shape: what is typed stands, what is said is so, the coach\u2019s day comes back, Undo to the byte', () => using({ seed: plan(() => [lift('Bench Press', 3, 5, 200, { isMain: true })], { week: 3, edit: (r) => { r.startedAt = 0; r.weekPlan = ['Push', 'Pull', 'Rest', 'Push', 'Rest', 'Arms', 'Rest']; } }) }, async (app, p) => {
+  const base = await p.evaluate(() => localStorage.getItem('kt_routine')), all = {}, bad = []; let did = 0;
+  for (let s = SEED; s < SEED + RUNS && !bad.length; s++) { const o = await p.evaluate(ONE, [s, base]); did += o.did; Object.keys(o.saw).forEach((k) => { all[k] = (all[k] || 0) + o.saw[k]; }); o.bad.forEach((b) => bad.push([s].concat(b))); }
+  assert(!bad.length, 'FP175_SEED=' + (bad[0] || [])[0] + ' FP175_RUNS=1: ' + J(bad).slice(0, 1600));
+  // that it has met what it is for
+  if (RUNS >= 100) { assert(did > RUNS * 30, did + ' presses that did something'); eq(['kg', 'lb', 'range', 'Max', 'list', 'hold', 'body', 'climbs', 'gap', 'superset', 'bare', 'save', 'swap', 'add', 'off', 'main', 'place', 'back', 'order', 'coach', 'reset'].filter((k) => !(all[k] > 3)), [], 'met: ' + J(all)); }
+}));
+
+// One programme and its presses, in the page.
+function ONE([seedNo, base]) {
+  let x = seedNo * 7919 + 13, did = 0; const R = (n) => { x = (x * 1103515245 + 12345) & 0x7fffffff; return (x >> 8) % n; }, any = (a) => a[R(a.length)], S = JSON.stringify, bad = [], saw = {}, say = (...m) => bad.push(m), met = (k) => { saw[k] = (saw[k] || 0) + 1; };
+  const kg = seedNo % 2 === 1; met(kg ? 'kg' : 'lb'); localStorage.setItem('kt_unit_w', kg ? 'kg' : 'lb'); localStorage.setItem('kt_routine', base); ['kt_custom_ex', 'kt_weights', 'kt_routine_backup'].forEach((k) => localStorage.removeItem(k)); _lsCache = {};
+  window._ktConfirm = (q) => q.onConfirm(); window.render = () => {};
+  const G = ['Bench Press', 'Overhead Press', 'Barbell Row', 'Hammer Curl', 'Cable Fly', 'Triceps Pushdown', 'Face Pull', 'Leg Press', 'My Own Lift'], BODY = ['Pull-Up', 'Dips', 'Push-Up'], HOLD = ['Plank', 'Wall Sit', 'Dead Hang'], POOL = G.concat(BODY, HOLD, ['Skull Crushers', 'Arnold Press', 'Side Plank', 'Chin-Up']);
+  const plates = (lb) => kg ? wStore(Math.round(lb / 2.20462 / 1.25) * 1.25) : Math.round(lb / 2.5) * 2.5, light = any([[4, 8, 12], [6, 12], []]);
+  // a day: what each of its exercises is, and the day it makes in week w
+  const aDay = () => {
+    const names = G.concat(BODY, HOLD), l = [], n = 1 + R(5);
+    while (l.length < n) {
+      const nm = names.splice(R(names.length), 1)[0], held = HOLD.includes(nm), body = BODY.includes(nm), sets = 1 + R(5), how = held ? 'hold' : any(['', '', 'range', 'range', 'Max', 'list']), w = held ? 0 : body ? any([0, 0, 10, 25]) : any([0, 45, 95, 135, 200]);
+      const e = { nm, sets, w, gap: R(4) ? 0 : 1 + R(12), rpe: any([7, 8, 8, 9, 10]), step: any([0, 0, 2.5, 5]), climbs: w > 0 && R(5) === 0 && sets > 1, reps: how === 'hold' ? any([20, 30, 45, 60]) : how === 'range' ? any(['8-10', '6-8', '10-12']) : how === 'Max' ? 'Max' : how === 'list' ? Array.from({ length: sets }, (_, i) => 12 - 2 * i) : 3 + R(12) };
+      l.push(e); if (how) met(how); if (body && w) met('body'); if (!held && !w) met('bare'); if (e.climbs) met('climbs'); if (e.gap) met('gap');
+    }
+    const ss = l.length > 1 && R(3) === 0 ? R(l.length - 1) : -1, main = R(4) ? 0 : -1, there = (e, w) => !e.gap || w < e.gap; if (ss >= 0) met('superset');
+    return (w) => l.map((e, i) => {
+      if (!there(e, w)) return null; const t = e.w ? plates((e.w + e.step * w) * (light.includes(w) ? 0.6 : 1)) : 0, r = { name: e.nm, sets: e.sets, reps: Array.isArray(e.reps) ? e.reps.slice() : e.reps, weight: t, rpe: e.rpe };
+      if (e.climbs) { r.weights = Array.from({ length: e.sets }, (_, k) => plates(t * (1 - 0.1 * (e.sets - 1 - k)))); r.weight = r.weights[e.sets - 1]; } if (i === main) r.isMain = true; if (i === ss && there(l[i + 1], w)) r.ss = true; return r;
+    }).filter(Boolean);
+  };
+  const D = { push: aDay(), pull: aDay(), arms: aDay() }, cr = JSON.parse(base); cr.weeks.forEach((w, i) => { w.bName = light.includes(i + 1) ? 'Deload' : 'BASE'; delete w.recOut; delete w.ord; Object.keys(D).forEach((k) => { w[k] = D[k](i + 1); }); }); setCustomRoutine(cr);
+  const first = JSON.parse(localStorage.getItem('kt_routine')).weeks, row = (w, k, nm) => (w[k] || []).find((q) => q.name === nm), oddly = (r) => (Array.isArray(r.weights) && r.weights.length !== +r.sets) || (Array.isArray(r.reps) && r.reps.length !== +r.sets);
+  const coachs = (w, k) => S((w[k] || []).map((r) => { const o = {}; Object.keys(r).sort().forEach((q) => { if (r[q] !== false && r[q] !== undefined) o[q] = r[q]; }); return o; }));
+  const top = (r) => r ? Math.max(...(Array.isArray(r.weights) && r.weights.length ? r.weights : [r.weight]).slice(0, +r.sets || 1).map((y) => parseFloat(y) || parseFloat(r.weight) || 0)) : null;
+  for (let n = 0; n < 60 && !bad.length; n++) {
+    const slot = any(['Push', 'Pull', 'Arms']), k = slot.toLowerCase(), w = 3 + R(10), W = getCustomRoutine().weeks, rows = W[w - 1][k] || [], r0 = rows.length ? any(rows) : null, r = r0 ? r0.name : 'x', at = w + '/' + slot, out = _progOut(W[w - 1], k);
+    const what = any(['save', 'save', 'save', 'save', 'add', 'off', 'main', 'place', 'back', 'order', 'coach', 'reset']), swap = what === 'save' && R(4) === 0 && any(POOL);
+    const f = what !== 'save' ? null : Object.assign({}, swap ? { swap } : {}, R(3) ? { load: String(kg ? any([R(80) * 1.25, R(40) * 2.5, R(60)]) : any([R(60) * 5, R(120) * 2.5, R(300)])) } : {}, R(3) === 0 ? { sets: String(1 + R(6)) } : {}, R(3) === 0 ? { count: String(any([1 + R(15), 20 + R(60)])) } : {}, R(4) === 0 ? { effort: String(6 + R(5)) } : {}, { 'for': R(3) ? 'on' : 'only', same: R(2) ? 'same' : 'every', climb: R(3) ? 'climb' : 'hold' });
+    const id = what + ':' + at + (/^(add|order|reset)$/.test(what) ? '' : '/' + (what === 'back' && out.length ? any(out).row.name : r)), v = what === 'add' ? any(POOL) : what === 'place' ? String(R(6)) : null, was = localStorage.getItem('kt_routine'), no = (t, ...m) => say(t, n, id, v, f, S(r0), ...m); let told = null, o = null;
+    try { told = what === 'save' && _pgLift(at + '/' + r, f); o = _pgDo(id, v, f); } catch (e) { no('it threw', String(e.stack || e).slice(0, 300)); break; }
+    const now = localStorage.getItem('kt_routine'), A = JSON.parse(was).weeks, B = JSON.parse(now).weeks, wrote = now !== was, only = f && f['for'] === 'only', nulls = (t) => /null|NaN/.test(t.replace(/"rec":null/g, '')); if (o.ok && wrote) { did++; met(what); if (swap) met('swap'); }
+    if (!o.ok && wrote) no('refused, and written'); if (what === 'save' && !o.ok && told && told.can) no('its sheet offered Save, and it was refused', S(o)); if (nulls(now) && !nulls(was)) no('a hole in the programme');
+    const words = [told && told.say, told && told.sets, o.text, document.getElementById('toast').textContent].filter(Boolean).join(' | '); if (/NaN|undefined|null|\[object| {2}/.test(words)) no('broken words', words);
+    B.forEach((b, i) => ['push', 'pull', 'arms', 'legs'].forEach((d) => {
+      const l = b[d] || [], a = A[i][d] || [], in_ = 'week ' + (i + 1) + ' ' + d; if ((i < w - 1 || d !== k || (only && i > w - 1)) && S(b[d]) !== S(A[i][d])) no('a day it is not for', in_);
+      if (new Set(l.map((q) => q.name)).size !== l.length) no('twice', in_, l.map((q) => q.name)); if (l.filter((q) => q.isMain).length > 1) no('two main lifts', in_);
+      l.forEach((q, j) => { const y = a.find((z) => z.name === q.name), t = top(q); if (!(+q.sets >= 1)) no('no sets', in_, S(q)); if (oddly(q) && !(y && oddly(y))) no('its lists are not as long as its sets', in_, S(y), S(q)); if (q.ss && !l[j + 1]) no('a superset with nothing', in_); if (t > 0 && Math.abs(_snapU(t) - t) > 0.051 && !(y && Math.abs(top(y) - t) < 0.01)) no('off the plates', in_, S(y), S(q)); });
+    }));
+    if (what === 'save' && o.ok && wrote) {
+      const nm = swap || r, q = row(B[w - 1], k, nm), tops = B.map((b) => { const t = top(row(b, k, nm)); return t == null ? null : wDisp(t); }); if (!q) { no('not there'); break; }
+      if (told.next && told.next.some((y, i) => i >= w - 1 && Math.abs((y || 0) - (tops[i] || 0)) > 0.01)) no('the picture over Save', S(told.next), S(tops)); const again = _pgLift(at + '/' + nm); if (told.sets !== again.sets) no('the sheet said ' + told.sets + ', and says ' + again.sets);
+      if (f.load !== undefined && Math.abs(+f.load - tops[w - 1]) > (kg ? 0.63 : 1.26) && Math.abs(wDisp(_snapU(wStore(+f.load))) - tops[w - 1]) > 0.01) no('the weight typed', S(q)); if (f.sets !== undefined && +q.sets !== +f.sets) no('the sets typed', S(q));
+      if (f.count !== undefined && !told.count.fixed && [].concat(q.reps).some((y) => String(y) !== f.count)) no('the repetitions typed', S(q)); if (f.effort !== undefined && told.effort && +q.rpe !== +f.effort) no('the effort chosen', S(q));
+    }
+    if (what === 'reset' && o.ok && wrote) B.forEach((b, i) => { if (i >= w - 1 && coachs(b, k) !== coachs(first[i], k)) no('not the coach\u2019s day', 'week ' + (i + 1), coachs(b, k), coachs(first[i], k)); });
+    if (o.ok && wrote) { if (!document.getElementById('toast').classList.contains('show')) no('nothing said'); if (!R(3)) { _toastUndo(); if (localStorage.getItem('kt_routine') !== was) no('its Undo'); } }
+  }
+  return { bad, did, saw };
+}

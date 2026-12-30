@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261230-13"/>
+<meta name="build" content="20261230-15"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -14121,7 +14121,7 @@ function _progAdd(cr, slot, ex, c, after, o){
     n++; put[j]=1;
   }
   var r0=_progRow(W[c],slot,ex.name);
-  if(r0 && N>0 && !(parseFloat(r0.weight)>0)){
+  if(r0 && N>0 && put[c] && !(parseFloat(r0.weight)>0)){   // one of the coach's that came back without a weight is left the owner's to choose, as he wrote it (web 20261230-15)
     // N is a working weight (a load the owner has lifted, or the coach's): added in a deload week
     // the curve is read from the working week and the deload takes its share. Read from the deload
     // week's rows it put every later week ~1.45x over N.
