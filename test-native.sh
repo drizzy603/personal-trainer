@@ -231,13 +231,24 @@ xcrun simctl launch "$WATCH" $WATCH_ID >/dev/null
 # The sim bridge answers the watch's plan pull ~10-15s after launch (the
 # phone replies in ~2s; delivery is the slow half). Shooting at 8s captured
 # the previous cached plan and read as a sync failure — wait for the pull.
-for i in $(seq 1 25); do
-  sleep 1
-  if xcrun simctl spawn "$WATCH" log show --last 1m --info --predicate 'subsystem == "app.kt.trainer"' 2>/dev/null \
-     | grep -q "refresh: reply received"; then
-    echo "  watch pulled today's plan after ${i}s"; sleep 1; break
-  fi
-done
+# One that gets no answer (29 Dec 2026: none in 25 looks) is asked once more,
+# and then said: the picture shows the plan the watch had before.
+watch_log() { xcrun simctl spawn "$WATCH" log show --last "$1" --info --style compact --predicate 'subsystem == "app.kt.trainer"' 2>/dev/null; }
+watch_pull() {
+  for i in $(seq 1 25); do
+    sleep 1
+    if watch_log 1m | grep "refresh: reply received" >/dev/null; then   # never -q: it ends the pipe early, and pipefail reads that as no answer
+      echo "  watch pulled today's plan after ${i}s"; sleep 1; return 0
+    fi
+  done
+  echo "  no plan from the phone in 25 looks; the watch's last words: $(watch_log 3m | grep -E 'refresh|activated' | tail -1 | sed 's/.*\] //')"
+  return 1
+}
+if ! watch_pull; then
+  xcrun simctl terminate "$WATCH" $WATCH_ID >/dev/null 2>&1
+  xcrun simctl launch "$WATCH" $WATCH_ID >/dev/null
+  watch_pull || echo "  NOTE: watch.png shows the plan the watch had before, not today's: look at the pair's link before the app"
+fi
 xcrun simctl io "$WATCH" screenshot "$OUT/watch.png" >/dev/null 2>&1
 echo "  shot: $OUT/watch.png"
 
