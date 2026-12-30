@@ -32,7 +32,7 @@ const FILES = {
   busy: { state: 'everyday', rev: 7, bytes: { data: 148 * KB, chat: 5 * KB, cache: 0 }, more: "_setBusy['data.backupnow'] = {}; _setBusy['coach.removekey'] = { ask: true }; _setBusy['workout.reminder'] = { on: true };" },
 };
 async function pageModels() {
-  const all = states(CLOCK.slice(0, 10)), now = Date.parse(CLOCK + 'Z'), files = {};
+  const all = states(CLOCK.slice(0, 10), true), now = Date.parse(CLOCK + 'Z'), files = {};
   for (const name of Object.keys(FILES)) {
     const f = FILES[name], st = all[f.state];
     const app = await boot({ native: true, shell: f.shell || SHELL, seed: st.seed, page: { timezoneId: 'UTC' }, init: CLOCK_INIT + ';' + init({ bare: st.bare, keep: st.seed, now }) });

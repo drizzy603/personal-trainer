@@ -479,6 +479,18 @@ serial('6: every refusal of Log wears the error look', () => using({ seed: plan(
   await app.btn('All \u203a'); await p.click('#sportCatalogOverlay button:has-text("CUSTOMIZE TABS")'); await p.click('#logTabsOverlay button:has-text("Swim")'); await said('Up to 3 tabs \u2014 remove one first');
   assert(!bad.length, bad.join('\n        '));
 }));
+// 500 km, ten kilometres in ten minutes and a heart rate of 300 were saved here, while the run editor and the iPhone's own form refuse them.
+serial('6: the run form refuses what the run editor refuses, and keeps what was typed', () => using({ seed: plan('Rest', { seed: { kt_log_tabs: '["run","body","Cycling"]' } }) }, async (app, p) => {
+  await app.sub('Run'); await app.btn('Log a run');
+  const FAST = 'Nobody runs that fast. Check the distance and the time.', HR = 'A heart rate is between 30 and 240. Leave it empty if you have none.';
+  for (const [km, time, hr, want] of [['500', '23:00:00', '', 'That is over 400 km. Check the distance.'], ['10', '10:00', '', FAST], ['105', '55:00', '', FAST], ['10', '55:00', '300', HR], ['10', '55:00', '12', HR]]) {
+    await p.fill('#kt-rlog-dist', km); await p.fill('#kt-rlog-time', time); await p.fill('#kt-rlog-hr', hr); await app.btn('Save run');
+    eq([await app.toast(), await app.get('kt_runs')], [{ text: want, err: true }, []], J([km, time, hr]));
+    eq([await app.val('kt-rlog-dist'), await app.val('kt-rlog-time'), await app.val('kt-rlog-hr')], [km, time, hr], 'what was typed');
+  }
+  await p.fill('#kt-rlog-hr', '150'); await app.btn('Save run');
+  eq((await app.get('kt_runs')).map((r) => [r.distance, r.time, r.hr]), [[10, '55:00', 150]], 'and a run that can be is saved');
+}));
 serial('6: the activity form\u2019s AI box: nothing described, an answer it cannot read, no connection', () => using({ seed: plan('Rest', { seed: { kt_log_tabs: '["Cycling"]' } }) }, async (app, p) => {
   const bad = [];
   const said = async (want) => { const t = await app.toast(); if (t.text !== want || !t.err) bad.push(want + ': ' + J(t)); };

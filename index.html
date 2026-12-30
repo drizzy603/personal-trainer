@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-60"/>
+<meta name="build" content="20261229-61"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -9701,9 +9701,12 @@ function saveInlineRun(){
     return;
   }
   time=_norm;
-  var hr = parseInt(runLogDraft.hr) || 0;
+  var hrTyped = String(runLogDraft.hr==null ? '' : runLogDraft.hr).trim(), hr = parseInt(hrTyped, 10) || 0;
   var date = (runLogDraft.date||'').trim() || (document.getElementById('kt-rlog-date')||{}).value || todayISO();   // the day the form shows
   if(date > todayISO()){ showToast('Pick today or an earlier date','err'); return; }
+  // what the run editor and the iPhone's own form refuse, by the same rules
+  var bad = _runBad(Object.assign({km:dStore(dist), sec:_runSecsOf(time)}, hrTyped ? {hr:parseInt(hrTyped, 10)} : {}));
+  if(bad){ showToast(bad.text,'err'); return; }
   var rec = _runAdd({km:dStore(dist), time:time, date:date, note:(runLogDraft.note||'').trim(), hr:hr, type:runLogPendingType, feel:runLogDraft.feel||0});
   if(!rec) return;   // storage full: the form stays open with what was typed
   runLogOpen = false;

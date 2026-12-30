@@ -10,17 +10,18 @@ const path = require('path');
 const SEED = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'seed-dump.json'), 'utf8'));
 const KEY = 'sk-ant-api03-test';
 const day = (today, n) => { const d = new Date(today + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-const noon = (iso) => Date.parse(iso + 'T12:00:00Z');
+const noon = (iso, utc) => new Date(iso + 'T12:00:00' + (utc ? 'Z' : '')).getTime();   // where the page runs: UTC's noon is the next day already at UTC+12
 // The demo programme with a change made to it.
 function programme(change) { const r = JSON.parse(SEED.kt_routine); if (change) change(r); return JSON.stringify(r); }
 const SEEN = "localStorage.setItem('kt_last_seen_build', APP_BUILD);";
 
-function states(today) {
+// utc: the page runs in UTC whatever the zone here (the dump).
+function states(today, utc) {
   const D = (n) => day(today, n);
   const one = {
     kt_user_name: 'Alex', kt_apikey: KEY,
     kt_coach_usage: JSON.stringify({ turns: 42, input: 68000, cacheRead: 242000, cacheWrite: 0, output: 24000, since: D(-22) }),
-    kt_log_tabs: '["run","body"]', kt_notif_daily: '1', kt_notif_hour: '19', kt_hk_last_sync: String(noon(D(-1))),
+    kt_log_tabs: '["run","body"]', kt_notif_daily: '1', kt_notif_hour: '19', kt_hk_last_sync: String(noon(D(-1), utc)),
     kt_last_autobackup: D(0), kt_icloud_backup: D(0),
     kt_routine_archive: JSON.stringify([
       { id: 2, archivedAt: D(-60), routine: JSON.parse(programme((r) => { r.name = 'Spring block'; r.inUseFrom = D(-150); })) },
@@ -45,11 +46,11 @@ function states(today) {
     'starter-name': { after: SEEN, seed: { kt_routine: programme((r) => { r.name = 'Your starter block'; }) } },
     'undo-and-warnings': {
       seed: Object.assign({}, one, { kt_last_autobackup: D(-5) }),
-      after: "localStorage.setItem('kt_pre_restore', " + JSON.stringify(JSON.stringify({ at: noon(D(-1)), data: { kt_sessions: [{ id: 1 }, { id: 2 }, { id: 3 }], kt_runs: [{ id: 4 }] } })) + ');' +
-        "localStorage.setItem('kt_err_log', " + JSON.stringify(JSON.stringify([1, 2, 3].map((n) => ({ t: noon(D(-n)), m: 'demo error ' + n })))) + ');' +
+      after: "localStorage.setItem('kt_pre_restore', " + JSON.stringify(JSON.stringify({ at: noon(D(-1), utc), data: { kt_sessions: [{ id: 1 }, { id: 2 }, { id: 3 }], kt_runs: [{ id: 4 }] } })) + ');' +
+        "localStorage.setItem('kt_err_log', " + JSON.stringify(JSON.stringify([1, 2, 3].map((n) => ({ t: noon(D(-n), utc), m: 'demo error ' + n })))) + ');' +
         "localStorage.setItem('kt_cached_html', new Array(2200001).join('x')); localStorage.setItem('kt_last_seen_build', '20991231-1');",
     },
-    'undo-expired': { seed: one, after: SEEN + "localStorage.setItem('kt_pre_restore', " + JSON.stringify(JSON.stringify({ at: noon(D(-8)), data: { kt_sessions: [], kt_runs: [] } })) + ');' },
+    'undo-expired': { seed: one, after: SEEN + "localStorage.setItem('kt_pre_restore', " + JSON.stringify(JSON.stringify({ at: noon(D(-8), utc), data: { kt_sessions: [], kt_runs: [] } })) + ');' },
     schedule: { after: SEEN, seed: { kt_routine: five(), kt_user_name: 'Mary Ann', kt_apikey: KEY, kt_log_tabs: '["Cycling","run","body"]',
       kt_coach_usage: JSON.stringify({ turns: 1, input: 600, cacheRead: 200, cacheWrite: 0, output: 812, since: D(-3) }), kt_last_autobackup: D(-2) } },
     'one-day': { after: SEEN, seed: { kt_routine: five((r) => { r.weeks[5].weekPlan = ['Rest', 'Rest', 'Run', 'Rest', 'Rest', 'Rest', 'Rest']; }) } },
