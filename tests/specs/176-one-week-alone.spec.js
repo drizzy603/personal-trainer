@@ -15,7 +15,7 @@ const press = (p, nm, steps, first) => p.evaluate(([nm, steps, first]) => {
     if (who === 'owner') o = _pgDo('save:' + a + '/Push/' + nm, null, Object.assign({ load: String(b), 'for': c === 'alone' ? 'only' : 'on' }, d || {}));
     if (who === 'web') { openRoutines(); _rtOpenEdit('Push', nm); _rtEdit.w = b; _rtSet('scope', c === 'alone' ? 'only' : 'on'); _rtSave(); }
     if (who === 'coach') o = coach(Object.assign({ from_week: a, weight: b }, c === 'alone' ? { only_this_week: true } : {}, d || {}));
-    if (who === 'weeks') { const W = getCustomRoutine().weeks; o = executeCoachTool('update_routine_weeks', { weeks: Object.keys(a).map((n) => { const w = W[n - 1], x = { wk: +n, bName: w.bName, bColor: w.bColor }; x.push = w.push.map((e) => e.rec || e).map((e) => Object.assign({ name: e.name, sets: e.sets, reps: e.reps, rpe: e.rpe, weight: e.name === nm ? a[n] : e.weight, isMain: !!e.isMain }, e.name === nm ? c : {})); return x; }) }); if (b) said.push(o.message); }
+    if (who === 'weeks') { const W = getCustomRoutine().weeks; o = executeCoachTool('update_routine_weeks', { weeks: Object.keys(a).map((n) => { const w = W[n - 1], x = { wk: +n, bName: (d && d[n]) || w.bName, bColor: w.bColor }; x.push = w.push.map((e) => e.rec || e).map((e) => Object.assign({ name: e.name, sets: e.sets, reps: e.reps, rpe: e.rpe, weight: e.name === nm ? a[n] : e.weight, isMain: !!e.isMain }, e.name === nm ? c : {})); return x; }) }); if (b) said.push(o.message); }
     if (who === 'raw' || who === 'two') { const r = getCustomRoutine(); r.weeks.forEach((w, j) => { const e = w.push.find((x) => x.name === nm); if (who === 'raw' && a[j + 1]) e.weight = a[j + 1]; if (who === 'two') w.push.push({ name: nm, sets: 2, reps: 5, weight: _snapU(e.weight * a), rpe: 7 }); }); setCustomRoutine(r); }   // as a page before the mark left it; a second row of the same lift
     if (who === 'dl' || who === 'work') { const r = getCustomRoutine(), w = r.weeks[a - 1], lo = who === 'dl'; w.bName = lo ? 'DELOAD' : 'BASE'; w.push.forEach((e) => { e.weight = e.name === nm ? b : lo ? 12.5 : 20; }); setCustomRoutine(r); }   // that week a deload, or an ordinary one
     if (who === 'unmark') { const r = getCustomRoutine(); r.weeks.forEach((w) => w.push.forEach((e) => { delete e.alone; if (e.rec) delete e.rec.alone; })); setCustomRoutine(r); }
@@ -26,6 +26,9 @@ const press = (p, nm, steps, first) => p.evaluate(([nm, steps, first]) => {
     if (who === 'swapto') { o = _pgDo('save:' + a + '/Push/' + nm, null, Object.assign({ swap: b }, c ? { 'for': c } : {}, d || {})); name = b; }
     if (who === 'did') lsSet('kt_sessions', [{ id: 9, type: 'Push', date: todayISO(), exercises: [{ name: nm, sets: 3, reps: [5, 5, 5], weight: a, weightLog: [a, a, a] }] }]);
     if (who === 'weight') o = executeCoachTool('set_exercise_weight', { name: nm, weight: a });
+    // a workout of so many weeks ago as the app saves it: what was lifted is the working weight then
+    if (who === 'saved') { const day = _ymdLocal(new Date(Date.now() - 6048e5 * (b === undefined ? 1 : b))), e = { name: nm, isMain: true, sets: 5, reps: [5, 5, 5, 5, 5], weight: a, weightLog: [a, a, a, a, a], rpe: c || 7, rpeLog: Array(5).fill(c || 7) }, s = { id: Date.now() - 6048e5 * (b === undefined ? 1 : b), type: 'Push', date: day, exercises: [e] }; lsSet('kt_sessions', [s].concat(getSessions())); _setWorkingWeights([e], day, s); }
+    if (who === 'offer') { lsDel('kt_last_prog_week'); const x = _progressionLifts().find((y) => y.name === nm); said.push('stands at ' + _prescribedLb(nm) + (x ? ', +5 to ' + _progTargetLb(x) + ' ' + _loadFrom(nm) : ', no offer')); if (x && a) applyProgressionLocal(); }
     // the +5 as Today offers it: on what was lifted last week, every set clean
     if (who === 'plus') { lsSet('kt_sessions', [{ id: 8, type: 'Push', date: _ymdLocal(new Date(Date.now() - 864e5 * 7)), exercises: [{ name: nm, isMain: true, sets: 5, reps: [5, 5, 5, 5, 5], weight: a, weightLog: [a, a, a, a, a], rpe: 7, rpeLog: [7, 7, 7, 7, 7] }] }]); lsDel('kt_last_prog_week');
       const was = localStorage.getItem('kt_routine'), on = _progressionLifts().some((x) => x.name === nm); said.push('stands at ' + _prescribedLb(nm) + (on ? ', ' + _loadFrom(nm) : ', no offer')); if (on) applyProgressionLocal(); if (on && localStorage.getItem('kt_routine') === was) said.push('nothing changed'); lsDel('kt_sessions'); }
@@ -50,7 +53,7 @@ const press = (p, nm, steps, first) => p.evaluate(([nm, steps, first]) => {
 }, [nm, steps, first]);
 
 const ANEW = ['weeks', { 6: 150, 7: 152.5, 8: 155, 9: 157.5, 10: 160, 11: 162.5 }], THREE = ['weeks', { 6: 150, 7: 152.5, 8: 155 }], ALL = (lb) => ['weeks', { 6: 185, 7: 187.5, 8: lb, 9: 192.5, 10: 195, 11: 197.5, 12: 120 }];
-const L = [6, 100, 'alone'], LOW = [['owner', 6, 100, 'on', { climb: 'hold' }]], ON190 = '182.5 190 192.5 195 197.5 200 202.5 122.5';
+const LATER = { 7: 152.5, 8: 155, 9: 157.5, 10: 160, 11: 162.5 }, L = [6, 100, 'alone'], LOW = [['owner', 6, 100, 'on', { climb: 'hold' }]], ON190 = '182.5 190 192.5 195 197.5 200 202.5 122.5';
 const UP = [10, 12.5, 15, 17.5, 20, 22.5, 25, 27.5, 30, 32.5, 35, 22.5], ONE = [135, 140, 145, 150, 155, 160, 165, 170, 175, 180, 185, 120], BACK = [['coach', 7, 100], ['coach', 6, 132.5, 'alone'], ['coach', 7, 187.5]], TENTH = { 7: 207.5, 8: 210, 9: 212.5, 10: 215, 11: 217.5 };
 const HAND = [ // name, the lift, what is pressed, weeks 5 to 12
   ['the owner\u2019s, then 190 from now on', B, [['owner', ...L], ['owner', 6, 190, 'on']], ON190],
@@ -80,7 +83,7 @@ const HAND = [ // name, the lift, what is pressed, weeks 5 to 12
   ['235 on the card there is that week\u2019s', B, [['owner', 6, 230, 'alone'], ['card', 235]], '182.5 235 187.5 190 192.5 195 197.5 120 | Programme updated for this week'],
   ['a week beside the line is no week of its own: 195 on the card goes on', B, [['owner', 6, 190, 'alone'], ['card', 195]], '182.5 195 197.5 200 202.5 205 207.5 125 | Programme updated from this week on \u00b7 keeps the climb'],
   ['10% off is off what the lift stands at', B, [['coach', ...L], ['off', 1]], '182.5 100 170 172.5 175 177.5 180 110 | off 187.5, from next week on'],
-  ['three light ones of his before a lower stretch: 10% off that', B, [['owner', 9, 150, 'on'], ['weeks', { 6: 100 }], ['weeks', { 7: 100 }], ['weeks', { 8: 100 }], ['off', 1]], '182.5 100 100 100 135 137.5 140 85 | off 150, from week 9 on'],
+  ['three light ones of his before a lower stretch: 10% off that', B, [['owner', 9, 150, 'on'], ['coach', 6, 100, 'alone'], ['coach', 7, 100, 'alone'], ['coach', 8, 100, 'alone'], ['off', 1]], '182.5 100 100 100 135 137.5 140 85 | off 150, from week 9 on'],
   ['120 lifted there is no weight to carry', B, [['coach', ...L], ['carry', 120]], '182.5 100 187.5 190 192.5 195 197.5 120 | not offered'],
   // as one lifted in a deload week: the light week is over, and the next one asks for 187.5
   ['195 is, from the next week on', B, [['coach', ...L], ['carry', 195]], '182.5 100 195 197.5 200 202.5 205 125 | offered: your next working week asks for'],
@@ -379,6 +382,32 @@ const HAND = [ // name, the lift, what is pressed, weeks 5 to 12
   ['the owner\u2019s 130, the Coach\u2019s 160 from week 9 on, and then 185', B, [['owner', 6, 130, 'on'], ['coach', 9, 160], ['owner', 6, 185, 'on']], '182.5 185 187.5 187.5 187.5 190 192.5 117.5'],
   // he writes every week anew, near the line, and the last one comes out as it was: that is his line, no stretch before a week he left
   ...[['weight', 80], ['plus', 90]].map((x, i) => ['he writes them all, the last as it was, under the owner\u2019s: ' + x.join(' '), B, [['climb', [95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 57.5]], ['owner', 6, 100, 'on'], ['weeks', { 6: 90, 7: 90, 8: 92.5, 9: 92.5, 10: 92.5, 11: 95, 12: 57.5 }], ['his', 6], x], ['95 80 80 82.5 82.5 82.5 85 52.5', '95 95 95 97.5 97.5 97.5 100 60 | stands at 90, from this week on'][i]]),
+  // The weeks from the next one on were moved first, and this one is then brought to them: its number is on their line, not one of its own beside a place they have left. Measured by its old 185, the next change threw them far down.
+  ['next week on 170, 167.5 this week, and then 172.5', B, [['owner', 7, 170, 'on'], ['owner', 6, 167.5, 'alone'], ['owner', 6, 172.5, 'on']], '182.5 172.5 175 177.5 180 182.5 185 112.5'],
+  ...[['owner', 6, 155, 'on'], ['weight', 155], ['coach', 6, 155]].map((x) => ['the Coach writes next week on anew, then this one, and then 155 by ' + x[0], B, [['weeks', LATER], ['weeks', { 6: 150 }], x], '182.5 155 157.5 160 162.5 165 167.5 122.5']),
+  ['the Coach writes next week on anew, then this one, and only the sets change', B, [['weeks', LATER], ['weeks', { 6: 150 }], ['owner', 6, 150, 'on', { sets: 4 }]], '182.5 150 152.5 155 157.5 160 162.5 120'],
+  ['the Coach\u2019s 170 from next week on, 170 this week too, and then 175', B, [['coach', 7, 170], ['coach', 6, 170, 'alone'], ['owner', 6, 175, 'on']], '182.5 175 175 177.5 180 182.5 185 112.5'],
+  // on a lift that goes up ten a week, next week's weight tried this week is still one of its own
+  ['ten more a week, next week\u2019s 310 this week alone, and then 315', B, [['climb', [250, 260, 270, 280, 290, 300, 310, 320, 330, 340, 350, 210]], ['owner', 6, 310, 'alone'], ['owner', 6, 315, 'on']], '290 315 325 335 345 355 365 220'],
+  // What he writes in several calls is what he would have written in one: the weeks to come are his line.
+  ['the Coach writes the rest one week at a time, and then 5 more', B, [...[6, 7, 8, 9, 10, 11].map((n) => ['weeks', { [n]: 135 + 2.5 * n }]), ['plus', 150]], '182.5 155 157.5 160 162.5 165 167.5 122.5 | stands at 150, from this week on'],
+  ['the Coach writes the rest in three calls, and then 5 more', B, [['weeks', { 6: 150, 7: 152.5, 8: 155 }], ['weeks', { 9: 157.5, 10: 160 }], ['weeks', { 11: 162.5 }], ['plus', 150]], '182.5 155 157.5 160 162.5 165 167.5 122.5 | stands at 150, from this week on'],
+  // but a week he made lighter as it came, three weeks running, is one of its own each time
+  ['the Coach makes this week lighter, three weeks running, and then 190', B, [['weeks', { 6: 150 }], ['now', 7], ['weeks', { 7: 152.5 }], ['now', 8], ['weeks', { 8: 155 }], ['owner', 8, 195, 'on']], '182.5 150 152.5 195 197.5 200 202.5 122.5'],
+  // A deload that becomes a working week had no place on the line: 120 was the load of its deload.
+  ['the last week, a deload, becomes a test at 205: the next round has it so', B, [['weeks', { 12: 205 }, false, null, { 12: 'TEST' }], ['round']], '182.5 185 187.5 190 192.5 195 197.5 205'],
+  ['the last week, a deload, becomes a test at 205, and then 140 from now on', B, [['weeks', { 12: 205 }, false, null, { 12: 'TEST' }], ['owner', 6, 140, 'on']], '182.5 140 142.5 145 147.5 150 152.5 160'],
+  ['a deload in the middle becomes a working week, and then 5 more', B, [['dl', 8, 120], ['weeks', { 8: 190 }, false, null, { 8: 'BASE' }], ['owner', 6, 190, 'on']], '182.5 190 192.5 195 197.5 200 202.5 122.5'],
+  // The next round. A light week of the plan is one again, also where it had a number of its own; the others go back to the line, on the plates, and one gone by to the line of its days.
+  ...['owner', 'coach'].map((who) => ['a light week of the plan, 130 there alone by the ' + who + ', and the next round', B, [['raw', { 8: 145 }], [who, 8, 130, 'alone'], ['round']], '182.5 185 187.5 145 192.5 195 197.5 120']),
+  ['a first week of its own, 180 from the second on, and the next round', B, [['now', 1], ['all'], ['owner', 1, 100, 'alone'], ['now', 2], ['owner', 2, 180, 'on'], ['round']], '177.5 180 182.5 185 187.5 190 192.5 195 197.5 200 202.5 122.5'],
+  ['a week of its own, less from the week after it on, and the next round', B, [['now', 8], ['owner', 8, 120, 'alone'], ['now', 9], ['owner', 9, 162.5, 'on'], ['round']], '182.5 185 187.5 190 162.5 165 167.5 102.5'],
+  ['a start that was too low, put right from week 2 on, and the next round', B, [['climb', 100, 2.5], ['now', 2], ['all'], ['owner', 2, 135, 'on'], ['did', 155], ['round']], '140 142.5 145 150 152.5 155 160 162.5 165 170 172.5 175'],
+  // What a lift stands at: a workout saved last week as the plan had it is no reason to stand higher than the plan does from this week on. The +5 was offered on last week's 182.5 and undid the lowering, 10% off made 167.5 of the 150.
+  ...['owner', 'coach'].map((who) => ['last week\u2019s 182.5 saved, 150 from this week on by the ' + who + ': no +5', B, [['saved', 182.5], [who, 6, 150, 'on'], ['offer']], '182.5 150 152.5 155 157.5 160 162.5 97.5 | stands at 150, no offer']),
+  ['a light week saved as it was typed, 100 from this week on: no +5', B, [['now', 5], ['owner', 5, 120, 'alone'], ['now', 6], ['saved', 120], ['owner', 6, 100, 'on'], ['offer']], '120 100 102.5 102.5 105 105 107.5 65 | stands at 100, no offer'],
+  ['last week\u2019s 182.5 saved, 150 from this week on, and 10% off', B, [['saved', 182.5, 1, 8], ['saved', 180, 2, 8], ['owner', 6, 150, 'on'], ['off', 1]], '182.5 135 137.5 140 142.5 145 147.5 87.5 | off 150, from this week on'],
+  ['200 saved last week, over the plan: the +5 is on that', B, [['saved', 200], ['offer', 1]], '182.5 205 207.5 210 212.5 215 217.5 132.5 | stands at 200, +5 to 205 from this week on'],
 ];
 // They share one page, put back to its start before each: with a page for each of them they took a minute.
 const NAMED = HAND.filter(([name]) => !process.env.FP176_ONLY || new RegExp(process.env.FP176_ONLY).test('one week alone: ' + name)); let shared = null;
@@ -391,6 +420,14 @@ NAMED.forEach(([name, nm, steps, want], i) => serial('one week alone: ' + name, 
   } finally { if (i === NAMED.length - 1 && shared) await shared.close(); }
 }));
 
+// A day of his that has gone from a week altogether, as the arms' do once every exercise is off: he can still write that week.
+serial('one week alone: every exercise taken off the arms\u2019 day, and the Coach writes a week that has it', () => using(seed(), async (app, p) => {
+  const o = await p.evaluate(() => { const r = getCustomRoutine(), C = 'Barbell Curl'; r.weeks.forEach((w) => { w.arms = [{ name: C, sets: 3, reps: 10, weight: 60, rpe: 8, isMain: true }]; }); setCustomRoutine(r); window._ktConfirm = (q) => q.onConfirm();
+    const off = _pgDo('off:6/Arms/' + C, null, null), wk = (n, arms) => ({ wk: n, bName: 'BASE', bColor: '#123456', push: [{ name: 'Bench Press', sets: 3, reps: 5, rpe: 8, weight: 170, isMain: true }], pull: [], legs: [], arms }), at = () => getCustomRoutine().weeks[6];
+    const a = executeCoachTool('update_routine_weeks', { weeks: [wk(7, [])] }), was = [at().push[0].weight, (at().arms || []).length], b = executeCoachTool('update_routine_weeks', { weeks: [wk(7, [{ name: C, sets: 3, reps: 10, rpe: 8, weight: 65 }])] });
+    return [!!off.ok, !!a.ok, was, !!b.ok]; });
+  eq(o, [true, true, [170, 0], true], 'taken off, the week written, what it holds, and written again with the curl');
+}));
 serial('one week alone: a light first week stays one in the next round', () => using(seed(), async (app, p) => {
   eq((await press(p, B, [['raw', { 1: 100 }], ['did', 200], ['round']], 0)).split(' ').slice(0, 4).join(' '), '100 180 182.5 185', 'weeks 1 to 4: 200 for five was lifted, so 180 to start with');
 }));
@@ -483,6 +520,9 @@ function TRACE([seedNo, base]) {
   order.forEach((w) => { const who = any(blind ? ['raw', 'raw', 'coach', 'weeks', 'owner'] : ['owner', 'coach', 'weeks']), lb = L0(w) * ones[w], o = who === 'owner' ? own(w, lb, true) : who === 'coach' ? tool(w, lb, true) : who === 'weeks' ? anew(w, lb) : { ok: true };
     if (who === 'raw') { const q = getCustomRoutine(); q.weeks[w - 1].push.forEach((r) => { if (r.name !== nm) return; const g = pl(lb) / L0(w); r.weight = pl(r.weight * g); if (r.weights) r.weights = r.weights.map((v) => pl(v * g)); }); setCustomRoutine(q); raw = true; }
     if (o && o.ok) saw(who); log.push([w, who, Math.round(lb), o && o.ok]); });
+  // Weeks side by side that he has written one call after the other are a stretch from three on, and his line where they go up to the last working one: by hand above.
+  const his = work.filter((w) => log.some((q) => q[0] === w && q[1] === 'weeks' && q[3])), side = (w) => { let n = 1; for (let i = work.indexOf(w); his.includes(work[i + n]); n++); return n; };
+  if (his.some((w) => side(w) > 2 || (side(w) > 1 && his.includes(work[work.length - 1]) && work.indexOf(w) + side(w) === work.length))) return { bad, met, did };
   // One nobody spoke of may lie too near the weeks around it to be told from them: how many do is held below. (Two light weeks that open the programme are not tried: nothing tells them from a step.)
   const read = _progLine(getCustomRoutine().weeks, 0, (w) => _progHeavy(w, 'push', nm)), raws = log.filter((q) => q[1] === 'raw').map((q) => q[0]);
   if (raws.some((w) => read[w - 1] && !read[w - 1].guess)) { saw('unread'); return { bad, met, did }; }
@@ -490,7 +530,9 @@ function TRACE([seedNo, base]) {
   if (lines.length && log.some(([w, who, lb, ok]) => who === 'weeks' && ok && line[w - 1].H > 0 && Math.abs(lb / line[w - 1].H - 1) <= 0.12)) return { bad, met, did };
   // One of the Coach's off the line of the two weeks around it (the owner's step comes right after it) that is put on that line is no week of its own: by hand above.
   const ord = line.filter((x) => x && x.work), beside = (w, v) => { const y = line[w - 1], k = ord.indexOf(y), on = (g, h) => g && h ? { L: 2 * g.L - h.L } : null, a = ord[k - 1] || on(ord[k + 1], ord[k + 2]), b = ord[k + 1] || on(ord[k - 1], ord[k - 2]), lo = Math.min(a.L, b.L), hi = Math.max(a.L, b.L), t = 1.5 * plate; return y.at && hi <= 1.1 * lo && (y.L < lo - t ? v > y.L && v <= hi + t : y.L > hi + t && v < y.L && v >= lo - t); };
-  if (lines.length && log.some(([w, who]) => who !== 'raw' && beside(w, tops()[w - 1][0]))) return { bad, met, did };
+  // Nor is one that is put on the line of the weeks after it where a step comes right after it: by hand above too.
+  const joins = (w, v) => { const y = line[w - 1], n = ord[ord.indexOf(y) + 1]; return !!n && Math.abs(y.L - n.L) > 1.1 * plate && Math.abs(v - n.L) <= 6 * plate; };
+  if (lines.length && log.some(([w, who]) => who !== 'raw' && (beside(w, tops()[w - 1][0]) || joins(w, tops()[w - 1][0])))) return { bad, met, did };
   // what they are now: his new number for a week the owner has changed himself is not in the programme
   const guess = (w) => log.some((q) => q[0] === w && q[1] === 'raw') && w > c;   // nobody spoke of it: a part of the plan, which goes along
   const typed = tops(), made = localStorage.getItem('kt_routine'), one = (w) => ones[w] && Math.abs(typed[w - 1][0] - L0(w)) >= plate / 2, free = work.filter((w) => w >= c && !one(w))[0], kind = {}; let on = !tap;
