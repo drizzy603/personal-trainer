@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261230-15"/>
+<meta name="build" content="20261230-17"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -14616,7 +14616,8 @@ function _progResetSlot(cr, slot, c){
     swapped.forEach(function(b){
       if(swapped.filter(function(e){ return e.name===b.name; }).length>1) return;   // two rows of it that went back together are two
       var x=out.filter(function(e){ return e!==b && e.name===b.name && its(e); })[0]; if(!x || out.indexOf(b)<0) return;
-      out[out.indexOf(b)]=_progNewer(x, b); out.splice(out.indexOf(x),1);
+      var at=out.indexOf(b), y=_progNewer(x, b); if(out[at+1]===x) delete y.ss;   // its partner had become it: a superset with nobody (web 20261230-17)
+      out[at]=y; out.splice(out.indexOf(x),1);
     });
     var ro=(w.recOut&&Array.isArray(w.recOut[slot]))?w.recOut[slot]:[], ord=w.ord&&w.ord[slot];
     if(ord){ out=_progOrdPut(out, ord); n++; }   // before the lifts taken off come back (at the places they had in it) and after (one taken off since the move)
@@ -22421,7 +22422,7 @@ function _executeCoachToolRaw(name,input){
           n+=sw; nmE=to; row=_progRow(cr.weeks[cE], keyE, nmE); if(!row) return n;
         }
         var repsWas=cr.weeks.map(function(w){ var r=_progHeavy(w, keyE, nmE); return r && r.reps!==undefined ? JSON.parse(JSON.stringify(r.reps)) : null; });
-        if(!built){
+        if(!built || o.onlyThisWeek){   // one put into a lighter week alone has the numbers he named, not the middle of the others there (web 20261230-17)
           if(input.sets!=null) n+=_progSetScheme(cr, keyE, nmE, cE, 'sets', parseInt(input.sets)||row.sets, o);
           if(input.reps!=null) n+=_progSetScheme(cr, keyE, nmE, cE, 'reps', _tgtNum(nmE, input.reps)||row.reps, o);
           if(input.rpe!=null) n+=_progSetScheme(cr, keyE, nmE, cE, 'rpe', parseInt(input.rpe)||row.rpe, o);

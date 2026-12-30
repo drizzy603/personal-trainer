@@ -37,6 +37,13 @@ serial('A: the coach\u2019s swap goes by its new name in the order kept of that 
     _progSwap(cr, 'push', 'Cable Fly', 'Pec Deck', 3, 40, { workScale: true }); return [3, 4].map((i) => [cr.weeks[i].push.find((r) => r.name === 'Pec Deck').weight, cr.weeks[i].ord]); }), [[27.5, { pull: ['Pull Up', 'Barbell Row', 'Plank'] }], [40, { push: ['Pec Deck', 'Bench Press', 'Overhead Press', 'Triceps Pushdown'] }]], 'two thirds of 40 in the lighter week, as the one before it had');
 }));
 
+// Asked for one lighter week alone, the numbers he names are that week's. They had given way to the middle of the others there: 3 sets of 15 asked for, 2 of 10 on the day (30 Dec 2026, found at random).
+serial('A: the Coach adds one for a lighter week alone: what he names stands, the rest is the week\u2019s own', () => using({ seed: seed() }, async (app, p) => {
+  const first = await p.evaluate(() => localStorage.getItem('kt_routine')), tool = (o) => p.evaluate(([first, o]) => { localStorage.setItem('kt_routine', first); _lsCache = {}; const q = executeCoachTool('edit_programme_exercise', Object.assign({ day: 'Push', action: 'add', from_week: 4 }, o)); return [q.ok].concat([4, 5, 8].map((w) => { const r = getCustomRoutine().weeks[w - 1].push.find((x) => x.name === o.exercise); return r ? r.sets + 'x' + r.reps + ' @' + r.rpe + ' ' + r.weight + (r.rec === undefined ? '' : ', marked') : '-'; })); }, [first, o]);
+  eq(await tool({ exercise: 'Face Pull', sets: 3, reps: 15, rpe: 7, weight: 20, only_this_week: true }), [true, '3x15 @7 20', '-', '-'], 'all of it named'); eq(await tool({ exercise: 'Face Pull', reps: 15, only_this_week: true }), [true, '2x15 @6 0', '-', '-'], 'the repetitions alone');
+  eq(await tool({ exercise: 'Face Pull', sets: 3, reps: 15, rpe: 7, weight: 30 }), [true, '2x10 @6 20', '3x15 @7 30', '2x10 @6 20'], 'from there on, a lighter week has what its others have');
+}));
+
 serial('A: changed set by set, a row\u2019s own weight is its first set\u2019s', () => using({ seed: seed() }, async (app, p) => {
   const run = (k, lb) => p.evaluate(([k, lb]) => { const cr = JSON.parse(JSON.stringify(getCustomRoutine())); Object.assign(cr.weeks[2].push[0], { sets: 3, reps: [5, 8, 8], weight: 225, weights: [225, 185, 185] }); _progEditRun(cr, 'push', 'Bench Press', 2, k, { weight: lb }, { markOwner: true }); const r = cr.weeks[2].push[0]; return [r.weight, r.weights]; }, [k, lb]);
   eq([await run(0, 235), await run(1, 195)], [[235, [235, 185, 185]], [225, [225, 195, 195]]], 'the top set, and the two after it');
