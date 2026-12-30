@@ -66,6 +66,14 @@ serial('A: a day: its order alone, another main lift, a change from weeks ago, a
   await p.evaluate(() => { getCustomRoutine().weeks[2].push.slice(-1)[0].ss = true; }); eq((await push(3))[0][2], 'Cable Fly |  |  | ', 'tied to nothing');
 }));
 
+serial('A: a day: one the Coach took over with the owner\u2019s own numbers is nobody\u2019s change, and there is no way back to offer', () => using({ seed: seed() }, async (app, p) => {
+  const pull = async () => { const d = (await all(p)).weeks[2].days[1]; return [row(d.rows[4]), d.foot]; };
+  await p.evaluate(() => _commitRoutine((cr) => _progAdd(cr, 'pull', { name: 'Dips', sets: 3, reps: 12, rpe: 8, weight: 0 }, 2, 'Pull Up'), { scope: 'test' }));
+  eq(await pull(), ['Dips | Body weight | 3 sets of 12 |  | Added by you | ', [{ word: 'Back to the coach\u2019s Pull', tap: { act: 'reset:3/Pull' } }]], 'the owner adds one');
+  eq(await p.evaluate(() => executeCoachTool('update_routine_weeks', { weeks: [{ wk: 3, bName: 'BASE', bColor: '#fff', pull: [{ name: 'Barbell Row', sets: 4, reps: 6, weight: 135, rpe: 8, isMain: true }, { name: 'Barbell Curl', sets: 3, reps: 10, weight: 50, rpe: 8 }, { name: 'Plank', sets: 3, reps: 45, rpe: 8 }, { name: 'Pull Up', sets: 3, reps: 8, rpe: 8 }, { name: 'Dips', sets: 3, reps: 12, rpe: 8 }] }] }).ok), true, 'he writes the week anew');
+  eq(await pull(), ['Dips | Body weight | 3 sets of 12 |  |  | ', undefined], 'and has it too now, as it is (with no weight, where the app keeps a 0)');
+}));
+
 const noonOn = (dow) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + ((dow - d.getDay() + 7) % 7)); return d; };
 serial('A: before it has begun, in it, and once it is over', async () => {
   // the day it is, what the days before a Monday say, whose day it is, the one in front
