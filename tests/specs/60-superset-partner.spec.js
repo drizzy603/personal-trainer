@@ -107,3 +107,29 @@ run('a partner taken out of another superset ends that one', async () => {
     assert(JSON.stringify(got) === JSON.stringify({ second: ['A+', 'C', 'B', 'D'], first: ['A+', 'B', 'C', 'D'], from: ['B', 'C+', 'A', 'D'] }), 'one superset, the one that was chosen: ' + JSON.stringify(got));
   } finally { await app.close(); }
 });
+
+// Removed, its partner put in another superset, and then Undo: both stood, three exercises in a row that the workout does not know how to go
+// through. What comes back has its superset back, as it was, and one made since with its partner ends.
+run('one taken back has its superset back, and no exercise is in two', async () => {
+  const page = process.env.FP60_PAGE ? { html: require('fs').readFileSync(process.env.FP60_PAGE, 'utf8') } : {}, app = await boot(page);
+  if (page.html) process.exitCode = 1;
+  try {
+    const got = await app.page.evaluate(() => {
+      const L = (n) => ({ name: n.replace('+', ''), sets: 3, reps: 10, weight: 50, ss: /\+/.test(n) }), all = () => runnerSession.exercises.map((e) => e.name + (e.ss ? '+' : '')).join(' ');
+      const back = (list, out, on, partner) => {
+        runnerSession = { type: 'Push', exercises: list.split(' ').map(L) }; runnerOpen = true; runnerExIdx = 0; runnerCompleted = {}; runnerWeights = {}; runnerReps = {}; runnerWeightsLog = {}; runnerRepsLog = {}; runnerRpeLog = {}; runnerRpe = {}; _wristStamps = {};
+        const at = (n) => runnerSession.exercises.findIndex((e) => e.name === n);
+        openRunnerExEdit(at(out)); runnerExRemove(); if (on) { openRunnerExEdit(at(on)); runnerExEditSetSSIdx(at(partner)); saveRunnerExEdit(); }
+        document.querySelector('#toast .kt-toast-undo').click(); return all();
+      };
+      return { atOnce: [back('A B+ C D', 'B'), back('A B+ C D', 'C'), back('A B C', 'C'), back('A+ B', 'A')],
+        second: back('A B+ C', 'C', 'A', 'B'),          // C was B's, and A took B since
+        opener: back('A B+ C D E', 'B', 'C', 'D'),      // B had C, and C opened one with D since
+        between: back('A B+ C D', 'B', 'A', 'C'),       // its place is inside the one made since
+        partner: back('A+ B C', 'B', 'A', 'C'),         // A took C instead
+        alone: back('A B C D', 'B', 'A', 'C') };        // it had none: the one made since is no longer whole with it in between
+    });
+    assert(JSON.stringify(got) === JSON.stringify({ atOnce: ['A B+ C D', 'A B+ C D', 'A B C', 'A+ B'], second: 'A B+ C', opener: 'A B+ C D E', between: 'A B+ C D', partner: 'A+ B C', alone: 'A B C D' }), 'as it was: ' + JSON.stringify(got));
+    assert(!app.errors.length, 'no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
+});

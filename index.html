@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261230-8"/>
+<meta name="build" content="20261230-9"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -13621,6 +13621,8 @@ function runnerExRemove(){
       L.splice(at,0,ex);
       if(L[at-1]) L[at-1].ss=paired && L[at-1]===above;   // its pair, both ways; no other pair closes over it
       if(ex.ss && L[at+1]!==below) ex.ss=false;
+      if(L[at-2] && L[at-1].ss) L[at-2].ss=false;   // and one made since with its partner ends: nobody is in two
+      if(ex.ss) below.ss=false;
       maps().forEach(function(m, k){ if(m && had[k]!==undefined) m[name]=had[k]; });
       if((runnerCompleted[name]||0)>0 || (_wristLen[name]||0)>0) _markPhoneEdit(name, runnerCompleted[name]||0);
       if(runnerExEditIdx!=null && runnerExEditIdx>=at) runnerExEditIdx++;   // a sheet opened since stays on its lift
