@@ -97,8 +97,8 @@ Launches, in this order (`--only` picks among them; prepare and restore always r
                  its page (the week's once the programme has begun, else a workout's), `log.back` closes it, `log.retap`
                  is back at the main screen, `log.close` with no card is an error, a place pressed moves the glass and
                  sends no act
-  programme      the steps on the native programme (build 69), on the page Settings' Routines opens. With no page of it on the
-                 glass each is an error event. On it: another week pressed counts, the same one again does not, an id
+  programme      the steps on the native programme (build 69), on the page Settings' Routines opens, with a starter programme
+                 of the launch's own. With no page of it on the glass each is an error event. On it: another week pressed counts, the same one again does not, an id
                  nothing has names what could be pressed, an exercise's sheet comes up and the page under it takes no
                  press, a stepper counts, its close takes the typing along, and after Back there is no page of it. No act
                  is sent in the whole launch
@@ -1387,6 +1387,13 @@ def scen_log(c):
 
 PROGRAMME_FROM = 69   # the first build whose binary has the native programme
 NO_PAGE = 'no page of the programme is on the glass'
+# The launch's own programme, begun this week, exercises on each of its days: the phone's can be one that another tool left (tab-glass's ninth
+# launch empties the day two days on, and the page opens on the next one to come: on that one, iOS 26.5, 30 Dec 2026). Week 1, whatever week the
+# phone's own is in: a week gone by is read, not changed, so week 2 let nothing be typed on a phone in week 3 (29 Dec). `restore` puts the phone's back.
+OWN_PLAN_JS = r"""
+setCustomRoutine(buildStarterRoutine({goal: 'muscle', days: 3, runs: 0, equip: 'full', exp: 1})); _startProgramme(); _setWeek(1, getMondayISO()); render();
+return getCustomRoutine().weeks.length;
+"""
 
 
 def scen_programme(c):
@@ -1395,8 +1402,7 @@ def scen_programme(c):
     stands = lambda **kw: step('programme.wait', ms=8000, **kw)
     steps = [press('week', n=1), step('programme.step', field='load', way=1), step('programme.type', field='load', value='100'), step('programme.look', value='row'), step('programme.away'),
              step('programme.wait', ms=300)]
-    # In week 1, whatever week the phone's own programme is in: a week gone by is read, not changed, so week 2 let nothing be typed on a phone in week 3 (iOS 26.5, 29 Dec). The restore puts the week back.
-    ev = c.launch(s, 'programme', [[wait(1200), js('week 1', "currentWeek = 1; lsSet('kt_week', 1); render(); return true;"), wait(300), step('tapTab', tab='settings'), step('settings.wait', path=[], ms=5000), wait(300), state('before'), *steps,
+    ev = c.launch(s, 'programme', [[wait(1200), js('a programme of its own', OWN_PLAN_JS), wait(300), step('tapTab', tab='settings'), step('settings.wait', path=[], ms=5000), wait(300), state('before'), *steps,
                                     step('settings.press', id='programme.routines'), stands(kind='plan'), state('plan'),
                                     press('week', n=2), stands(week=2), state('another week'), press('week', n=2), press('tap', id='nothing'), press('close'),
                                     press('lift', i=0), stands(sheet='lift'), state('sheet'), press('week', n=1), step('programme.step', field='sets', way=1), state('typed'),
