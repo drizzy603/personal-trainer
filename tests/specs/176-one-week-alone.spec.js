@@ -17,7 +17,7 @@ const press = (p, nm, steps, first) => p.evaluate(([nm, steps, first]) => {
     if (who === 'coach') o = coach(Object.assign({ from_week: a, weight: b }, c === 'alone' ? { only_this_week: true } : {}, d || {}));
     if (who === 'weeks') { const W = getCustomRoutine().weeks; o = executeCoachTool('update_routine_weeks', { weeks: Object.keys(a).map((n) => { const w = W[n - 1], x = { wk: +n, bName: w.bName, bColor: w.bColor }; x.push = w.push.map((e) => e.rec || e).map((e) => Object.assign({ name: e.name, sets: e.sets, reps: e.reps, rpe: e.rpe, weight: e.name === nm ? a[n] : e.weight, isMain: !!e.isMain }, e.name === nm ? c : {})); return x; }) }); if (b) said.push(o.message); }
     if (who === 'raw' || who === 'two') { const r = getCustomRoutine(); r.weeks.forEach((w, j) => { const e = w.push.find((x) => x.name === nm); if (who === 'raw' && a[j + 1]) e.weight = a[j + 1]; if (who === 'two') w.push.push({ name: nm, sets: 2, reps: 5, weight: _snapU(e.weight * a), rpe: 7 }); }); setCustomRoutine(r); }   // as a page before the mark left it; a second row of the same lift
-    if (who === 'dl') { const r = getCustomRoutine(), w = r.weeks[a - 1]; w.bName = 'DELOAD'; w.push.forEach((e) => { e.weight = e.name === nm ? b : 12.5; }); setCustomRoutine(r); }
+    if (who === 'dl' || who === 'work') { const r = getCustomRoutine(), w = r.weeks[a - 1], lo = who === 'dl'; w.bName = lo ? 'DELOAD' : 'BASE'; w.push.forEach((e) => { e.weight = e.name === nm ? b : lo ? 12.5 : 20; }); setCustomRoutine(r); }   // that week a deload, or an ordinary one
     if (who === 'unmark') { const r = getCustomRoutine(); r.weeks.forEach((w) => w.push.forEach((e) => { delete e.alone; if (e.rec) delete e.rec.alone; })); setCustomRoutine(r); }
     if (who === 'goes') { said.push(JSON.stringify(_pgLift('6/Push/' + nm, {}).asks[0].value)); const m = _pgLift('6/Push/' + nm, { 'for': 'on' }); said.push(m.can ? m.say : 'cannot be saved'); o = _pgDo('save:6/Push/' + nm, null, { 'for': 'on' }); }   // the sheet as it opens, and its one answer turned
     if (who === 'webgoes') { openRoutines(); _rtOpenEdit('Push', nm); said.push(_rtEdit.scope); _rtSet('scope', 'from'); _rtSave(); }
@@ -26,15 +26,23 @@ const press = (p, nm, steps, first) => p.evaluate(([nm, steps, first]) => {
     if (who === 'swapto') { o = _pgDo('save:' + a + '/Push/' + nm, null, Object.assign({ swap: b }, c ? { 'for': c } : {}, d || {})); name = b; }
     if (who === 'did') lsSet('kt_sessions', [{ id: 9, type: 'Push', date: todayISO(), exercises: [{ name: nm, sets: 3, reps: [5, 5, 5], weight: a, weightLog: [a, a, a] }] }]);
     if (who === 'weight') o = executeCoachTool('set_exercise_weight', { name: nm, weight: a });
-    if (who === 'plus') { said.push('stands at ' + _prescribedLb(nm) + ', ' + _loadFrom(nm)); _writeLoadLocal(nm, _progTargetLb({ weight: a }), 1); }
-    if (who === 'off') { said.push('off ' + _stalledLb(nm)); _writeLoadLocal(nm, _snapU(_stalledLb(nm) * 0.9), -1); }
+    // the +5 as Today offers it: on what was lifted last week, every set clean
+    if (who === 'plus') { lsSet('kt_sessions', [{ id: 8, type: 'Push', date: _ymdLocal(new Date(Date.now() - 864e5 * 7)), exercises: [{ name: nm, isMain: true, sets: 5, reps: [5, 5, 5, 5, 5], weight: a, weightLog: [a, a, a, a, a], rpe: 7, rpeLog: [7, 7, 7, 7, 7] }] }]); lsDel('kt_last_prog_week');
+      const was = localStorage.getItem('kt_routine'), on = _progressionLifts().some((x) => x.name === nm); said.push('stands at ' + _prescribedLb(nm) + (on ? ', ' + _loadFrom(nm) : ', no offer')); if (on) applyProgressionLocal(); if (on && localStorage.getItem('kt_routine') === was) said.push('nothing changed'); lsDel('kt_sessions'); }
+    // workouts of the weeks gone by, the newest first; the lift on a second, lighter day too
+    if (who === 'logs') lsSet('kt_sessions', Object.keys(a).map(Number).sort((x, y) => y - x).map((n) => ({ id: n, type: 'Push', date: _ymdLocal(new Date(Date.now() - 6048e5 * (currentWeek - n))), exercises: [{ name: nm, isMain: true, sets: 3, reps: [5, 5, 5], weight: a[n], weightLog: [a[n], a[n], a[n]], rpe: 8, rpeLog: [8, 8, 8] }] })));
+    if (who === 'days') { const r = getCustomRoutine(); r.weeks.forEach((w) => { w.pull = [{ name: nm, sets: 3, reps: 5, weight: _snapU(w.push.find((x) => x.name === nm).weight * a), rpe: 7 }]; }); setCustomRoutine(r); }
+    if (who === 'off') { said.push('off ' + _stalledLb(nm) + (a ? ', ' + (_loadFrom(nm) || 'no week ahead') : '')); _writeLoadLocal(nm, _snapU(_stalledLb(nm) * 0.9), -1); }
     if (who === 'carry') { const k = _carryCandidates({ id: 7, type: 'Push', date: _ymdLocal(new Date(Date.now() - 864e5 * (b || 0))), exercises: [{ name: nm, sets: 3, reps: [5, 5, 5], weight: a, weightLog: [a, a, a] }] })[0]; said.push(k ? 'offered' + (k.light ? ': ' + _carryAsks(k) : '') : 'not offered'); if (k) carryForward(k.slot, k.name, k.to, k.c); }
     if (who === 'card') { runnerSession = { type: 'Push', startedAt: 1, exercises: [] }; o = _runnerApplyToProgramme('rename', { oldName: nm, ex: { name: nm, sets: 3, reps: 5, weight: a }, touched: { weight: true }, at: 0 }); said.push(o.msg); o.ok = o.n > 0; runnerSession = null; }
     if (who === 'swap') { o = coach({ action: 'swap', from_week: a, rename_to: b, weight: c }); name = b; }
     if (who === 'reset') { o = _pgDo('reset:' + a + '/Push', null, null); name = nm; }
     if (who === 'his') o = _pgDo('coach:' + a + '/Push/' + nm, null, null);
     if (who === 'add') o = _pgDo('add:' + a + '/Push', nm, null);
-    if (who === 'kg') { setUnitW('kg'); _lsCache = {}; }
+    if (who === 'kg' || who === 'lb') { setUnitW(who); _lsCache = {}; }
+    if (who === 'now') { currentWeek = a; localStorage.setItem('kt_week', String(a)); }
+    if (who === 'all') first = 0;   // every week is shown
+    if (who === 'climb') { const r = getCustomRoutine(); r.weeks.forEach((w, j) => { const e = w.push.find((x) => x.name === nm); e.weight = Array.isArray(a) ? a[j] : a + b * j; }); setCustomRoutine(r); }   // the lift's own loads, week by week
     if (who === 'round') localStorage.setItem('kt_routine', JSON.stringify(_nextRoundBuild(getCustomRoutine()).routine)), _lsCache = {};
     if (!o || !o.ok) said.push(who + ' refused: ' + JSON.stringify(o).slice(0, 200)); });
   const W = getCustomRoutine().weeks;
@@ -43,6 +51,7 @@ const press = (p, nm, steps, first) => p.evaluate(([nm, steps, first]) => {
 
 const ANEW = ['weeks', { 6: 150, 7: 152.5, 8: 155, 9: 157.5, 10: 160, 11: 162.5 }], THREE = ['weeks', { 6: 150, 7: 152.5, 8: 155 }], ALL = (lb) => ['weeks', { 6: 185, 7: 187.5, 8: lb, 9: 192.5, 10: 195, 11: 197.5, 12: 120 }];
 const L = [6, 100, 'alone'], LOW = [['owner', 6, 100, 'on', { climb: 'hold' }]], ON190 = '182.5 190 192.5 195 197.5 200 202.5 122.5';
+const UP = [10, 12.5, 15, 17.5, 20, 22.5, 25, 27.5, 30, 32.5, 35, 22.5], ONE = [135, 140, 145, 150, 155, 160, 165, 170, 175, 180, 185, 120], BACK = [['coach', 7, 100], ['coach', 6, 132.5, 'alone'], ['coach', 7, 187.5]], TENTH = { 7: 207.5, 8: 210, 9: 212.5, 10: 215, 11: 217.5 };
 const HAND = [ // name, the lift, what is pressed, weeks 5 to 12
   ['the owner\u2019s, then 190 from now on', B, [['owner', ...L], ['owner', 6, 190, 'on']], ON190],
   ['the same in the web\u2019s sheet', B, [['web', ...L], ['web', 6, 190, 'on']], ON190],
@@ -63,15 +72,15 @@ const HAND = [ // name, the lift, what is pressed, weeks 5 to 12
   ['week 8 alone, ahead: it stays as typed', B, [['owner', 8, 100, 'alone'], ['owner', 6, 190, 'on']], '182.5 190 192.5 100 197.5 200 202.5 122.5'],
   ['the line comes down under it: it goes down too', B, [['owner', 8, 150, 'alone'], ['owner', 6, 140, 'on']], '182.5 140 142.5 115 147.5 150 152.5 92.5'],
   ['a heavy one ahead, and the line far down', B, [['owner', 8, 230, 'alone'], ['owner', 6, 100, 'on']], '182.5 100 102.5 125 105 105 107.5 65'],
-  ['the +5 leaves the light week and starts at the next', B, [['coach', ...L], ['plus', 185]], '182.5 100 190 192.5 195 197.5 200 122.5 | stands at 185, from next week on'],
+  ['the +5 leaves the light week and starts at the next', B, [['coach', ...L], ['plus', 185]], '182.5 100 190 192.5 195 197.5 200 122.5 | stands at 187.5, from next week on'],
   // the Coach's next three weeks a little heavier than the rest are no weeks to leave out: the lift stands there
   ['three weeks he wrote a little heavier: the +5 goes on from there', B, [['weeks', { 6: 200, 7: 202.5, 8: 205 }], ['plus', 200]], '182.5 205 207.5 210 197.5 200 202.5 122.5 | stands at 200, from this week on'],
   ['a try at a heavy one: 5 more there are 5 more for the others', B, [['owner', 6, 230, 'alone'], ['plus', 230]], '182.5 235 192.5 195 197.5 200 202.5 122.5 | stands at 230, from this week on'],
   ['240 lifted there: ten more for all', B, [['owner', 6, 230, 'alone'], ['carry', 240]], '182.5 240 197.5 200 202.5 205 207.5 125 | offered'],
   ['235 on the card there is that week\u2019s', B, [['owner', 6, 230, 'alone'], ['card', 235]], '182.5 235 187.5 190 192.5 195 197.5 120 | Programme updated for this week'],
   ['a week beside the line is no week of its own: 195 on the card goes on', B, [['owner', 6, 190, 'alone'], ['card', 195]], '182.5 195 197.5 200 202.5 205 207.5 125 | Programme updated from this week on \u00b7 keeps the climb'],
-  ['10% off is off what the lift stands at', B, [['coach', ...L], ['off']], '182.5 100 167.5 170 172.5 175 177.5 107.5 | off 185'],
-  ['it raises no week that is planned lower already', B, [['owner', 9, 150, 'on'], ['weeks', { 6: 100 }], ['weeks', { 7: 100 }], ['weeks', { 8: 100 }], ['off']], '182.5 100 100 100 150 152.5 155 95 | off 185'],
+  ['10% off is off what the lift stands at', B, [['coach', ...L], ['off', 1]], '182.5 100 170 172.5 175 177.5 180 110 | off 187.5, from next week on'],
+  ['three light ones of his before a lower stretch: 10% off that', B, [['owner', 9, 150, 'on'], ['weeks', { 6: 100 }], ['weeks', { 7: 100 }], ['weeks', { 8: 100 }], ['off', 1]], '182.5 100 100 100 135 137.5 140 85 | off 150, from week 9 on'],
   ['120 lifted there is no weight to carry', B, [['coach', ...L], ['carry', 120]], '182.5 100 187.5 190 192.5 195 197.5 120 | not offered'],
   // as one lifted in a deload week: the light week is over, and the next one asks for 187.5
   ['195 is, from the next week on', B, [['coach', ...L], ['carry', 195]], '182.5 100 195 197.5 200 202.5 205 125 | offered: your next working week asks for'],
@@ -105,10 +114,12 @@ const HAND = [ // name, the lift, what is pressed, weeks 5 to 12
   ['his heavy week under the owner\u2019s line', F, [['owner', 6, 30, 'on', { climb: 'hold' }], ['weeks', { 8: 28 }], ['owner', 7, 10, 'alone'], ['coach', 7, 35, 'on']], '20 30 35 35 35 35 35 22.5'],
   // 130 where 185 stood: week 8 would be the heavier one of the two at 135, so it comes down by its share, and its second row with it (it had stayed at 120, over the 95)
   ['two rows: a light week comes down as one', B, [['two', 0.9], ['coach', 8, 135, 'alone'], ['coach', 6, 130, 'on']], '182.5+165 130+117.5 132.5+120 95+85 135+120 137.5+122.5 140+125 85+75'],
+  // 100 for 80 is a quarter more, 20 lb in every week. The second row's 75 comes to 95 on its plates, 27 per cent: by its share it went past the first one (142.5 beside 140, 155 beside 150)
+  ['two rows, a quarter more: the second goes the way of the first', B, [['raw', { 1: 30, 2: 40, 3: 50, 4: 40, 5: 70, 6: 80, 7: 90, 8: 100, 9: 110, 10: 120, 11: 130, 12: 75 }], ['two', 0.94], ['coach', 6, 100, 'on']], '70+65 100+95 110+105 120+115 130+122.5 140+132.5 150+142.5 87.5+82.5'],
   // the owner's one week makes the two rows of week 7 one: the second row of week 6 stands beside the first as before, not beside week 8's
   ['two rows, and one in the week after', B, [['two', 0.8], ['coach', ...L], ['owner', 7, 110, 'alone'], ['coach', 6, 190, 'on']], '182.5+145 190+152.5 192.5/192.5/192.5/152.5/152.5 195+157.5 197.5+160 200+160 202.5+162.5 122.5+97.5'],
   // from before the app wrote it down
-  ['a light week nothing is said of', B, [['raw', { 6: 100 }], ['plus', 185]], '182.5 100 190 192.5 195 197.5 200 122.5 | stands at 185, from next week on'],
+  ['a light week nothing is said of', B, [['raw', { 6: 100 }], ['plus', 185]], '182.5 100 190 192.5 195 197.5 200 122.5 | stands at 187.5, from next week on'],
   ['one of the owner\u2019s, no light one', B, [['owner', 6, 160, 'alone'], ['unmark'], ['owner', 6, 190, 'on']], ON190],
   // down to 130 and up again: weeks 8 and 11 come out a plate beside his 190 and 197.5, by the rounding alone
   ['a plate beside his number is no week of its own', B, [['owner', 6, 130, 'on'], ['owner', 6, 185, 'on'], ['owner', 8, 195, 'on']], '182.5 185 187.5 195 200 202.5 207.5 127.5'],
@@ -130,9 +141,9 @@ const HAND = [ // name, the lift, what is pressed, weeks 5 to 12
   ['one of a light lift that climbs fast', B, [['raw', { 1: 40, 2: 45, 3: 50, 4: 55, 5: 60, 6: 35, 7: 70, 8: 75, 9: 80, 10: 85, 11: 90, 12: 50 }], ['owner', 6, 70, 'on']], '60 70 75 80 85 90 95 52.5'],
   ['two of them, one far lighter', B, [['raw', { 6: 80, 7: 125 }], ['owner', 6, 190, 'on']], ON190],
   // "from week 8 on" is what the toast says: the light week before it stays as it is
-  ['two of them, and the +5 after them', B, [['raw', { 6: 100, 7: 110 }], ['plus', 195]], '182.5 100 110 200 202.5 205 207.5 125 | stands at 185, from week 8 on'],
+  ['two of them, and the +5 after them', B, [['raw', { 6: 100, 7: 110 }], ['plus', 195]], '182.5 100 110 200 202.5 205 207.5 125 | stands at 190, from week 8 on'],
   // 15 more from this week on, 12.5 for the second row: also in the light week after it, which nothing is said of
-  ['one to come in two rows, and the +5', B, [['raw', { 7: 110 }], ['two', 0.8], ['plus', 195]], '182.5+145 200+160 125+100 205+165 207.5+167.5 210+167.5 212.5+170 130+102.5 | stands at 185, from this week on'],
+  ['one to come in two rows, and the +5', B, [['raw', { 7: 110 }], ['two', 0.8], ['plus', 195]], '182.5+145 200+160 120+95 205+165 207.5+167.5 210+167.5 212.5+170 130+102.5 | stands at 185, from this week on'],
   // a guess is a guess: where the Coach gives a number like the light one, all move by as much
   ['the Coach makes it 110', B, [['raw', { 6: 100 }], ['coach', 6, 110, 'on']], '182.5 110 197.5 200 202.5 205 207.5 125'],
   ['the Coach makes it 110, in two rows', B, [['raw', { 6: 100 }], ['two', 0.8], ['coach', 6, 110, 'on']], '182.5+145 110+87.5 197.5+157.5 200+160 202.5+162.5 205+162.5 207.5+165 125+100'],
@@ -150,6 +161,22 @@ const HAND = [ // name, the lift, what is pressed, weeks 5 to 12
   // Two light weeks of a small lift: the two around them have the same load, which says more than that the first might climb to the third in between (12.5 to 20 is six plates in three weeks)
   ['two light weeks of a small lift nobody spoke of', F, [['raw', { 6: 12.5, 7: 7.5 }], ['coach', 6, 25, 'on']], '20 25 25 25 25 25 25 15'],
   // The owner goes light for some weeks (100 from week 6 on) and has the Coach's numbers back from week 9 or 10 on. For what is lifted that is where the lift stands until then: 5 more from this week on.
+  // His light week 8 that nobody has spoken of is told from the weeks around it, and what is written of the weeks before it goes by its place on the line, not by its 100. Right after a light one it ends with that one.
+  ['his light week behind two he writes anew: 160 from now on', B, [['raw', { 8: 100 }], ['weeks', { 6: 150, 7: 152.5 }], ['owner', 6, 160, 'on']], '182.5 160 162.5 165 167.5 170 172.5 105'],
+  ['the same, 160 of his from now on', B, [['raw', { 8: 100 }], ['weeks', { 6: 150, 7: 152.5 }], ['coach', 6, 160]], '182.5 160 162.5 165 167.5 170 172.5 105'],
+  ['the same, the 10% off', B, [['raw', { 8: 100 }], ['weeks', { 6: 150, 7: 152.5 }], ['off']], '182.5 150 152.5 100 172.5 175 177.5 107.5 | off 192.5'],
+  ['the same, 200 in the first week after them', B, [['raw', { 8: 100 }], ['weeks', { 6: 150, 7: 152.5 }], ['owner', 9, 200, 'on']], '182.5 150 152.5 100 200 202.5 205 125'],
+  ['the same, and his line moved after them', B, [['raw', { 8: 100 }], ['weeks', { 6: 150, 7: 152.5 }], ['weeks', { 9: 202.5, 10: 205, 11: 207.5 }], ['owner', 6, 200, 'on']], '182.5 200 202.5 205 210 212.5 215 125'],
+  ['his light week right behind three he writes anew: 10 less in these', B, [['raw', { 10: 105 }], ['weeks', { 7: 165, 8: 165, 9: 165 }], ['owner', 7, 155, 'on']], '182.5 185 155 155 155 100 187.5 115'],
+  ['the same, and then 187.5 again', B, [['raw', { 10: 105 }], ['weeks', { 7: 165, 8: 165, 9: 165 }], ['owner', 7, 155, 'on'], ['owner', 7, 187.5, 'on']], '182.5 185 187.5 187.5 187.5 105 197.5 120'],
+  ['his light week right behind three he writes anew, the owner\u2019s 155 over them, and then 195', B, [['raw', { 10: 105 }], ['weeks', { 7: 125, 8: 125, 9: 125 }], ['owner', 7, 155, 'on'], ['owner', 7, 195, 'on']], '182.5 185 195 195 195 110 205 125'],
+  ['with one ordinary week between, and 115 in his three from now on', B, [['raw', { 10: 105 }], ['weeks', { 6: 100, 7: 100, 8: 100 }], ['owner', 6, 115, 'on']], '182.5 115 115 115 207.5 112.5 212.5 130'],
+  ['two of his at 220 before it, the week after it said', B, [['raw', { 8: 100 }], ['weeks', { 6: 220, 7: 222.5 }], ['owner', 9, 200, 'on']], '182.5 220 222.5 100 200 202.5 205 125'],
+  ['one he writes right before it: 160 from there on', B, [['raw', { 8: 100 }], ['weeks', { 7: 150 }], ['owner', 7, 160, 'on']], '182.5 185 160 162.5 165 167.5 170 102.5'],
+  ['one he writes with one between: 160 from there on leaves it a light one', B, [['raw', { 8: 100 }], ['weeks', { 6: 150 }], ['owner', 6, 160, 'on']], '182.5 160 162.5 87.5 167.5 170 172.5 105'],
+  // it keeps its share of the line, as a deload does: pound for pound a line down by a fifth had made 65 of the 100
+  ['his light week 8, and 150 from now on', B, [['raw', { 8: 100 }], ['owner', 6, 150, 'on']], '182.5 150 152.5 82.5 157.5 160 162.5 97.5'],
+  ['the same, down by more than a quarter', B, [['raw', { 8: 100 }], ['owner', 6, 135, 'on']], '182.5 135 137.5 72.5 140 142.5 145 87.5'],
   ['light until week 9, then the Coach\u2019s again: the +5', B, [...LOW, ['reset', 10], ['plus', 100]], '182.5 105 105 105 105 200 202.5 122.5 | stands at 100, from this week on'],
   ['the same with a deload in it', B, [['dl', 8, 130], ...LOW, ['reset', 10], ['plus', 100]], '182.5 105 105 72.5 105 200 202.5 122.5 | stands at 100, from this week on'],
   ['the 10% off there', B, [...LOW, ['reset', 10], ['off']], '182.5 90 90 90 90 185 187.5 115 | off 100'],
@@ -169,10 +196,10 @@ const HAND = [ // name, the lift, what is pressed, weeks 5 to 12
   ['light for week 7 and the deload after it, from before the mark', B, [['dl', 8, 130], ['owner', 7, 100, 'on'], ['reset', 9], ['unmark'], ['owner', 7, 110, 'on']], '182.5 185 110 77.5 112.5 115 115 70'],
   ['another exercise in its place there, from before the mark', B, [['dl', 8, 130], ...LOW, ['reset', 9], ['unmark'], ['swap', 6, 'Incline Press', 105]], '- 105 107.5 75 110 110 112.5 67.5'],
   // a step the owner makes right after a week of its own, and takes back: that week's place is the one on the line there is now, not the share it was of the 100
-  ['100 from next week on, taken back: the +5', B, [['owner', 7, 100, 'on', { climb: 'hold' }], ['owner', 6, 150, 'alone'], ['reset', 7], ['plus', 185]], '182.5 150 190 192.5 195 197.5 200 122.5 | stands at 185, from next week on'],
+  ['100 from next week on, taken back: the +5', B, [['owner', 7, 100, 'on', { climb: 'hold' }], ['owner', 6, 150, 'alone'], ['reset', 7], ['plus', 185]], '182.5 150 190 192.5 195 197.5 200 122.5 | stands at 187.5, from next week on'],
   ['and 190 from now on', B, [['owner', 7, 100, 'on', { climb: 'hold' }], ['owner', 6, 150, 'alone'], ['reset', 7], ['owner', 6, 190, 'on']], ON190],
   ['250 from next week on, taken back', B, [['owner', 7, 250, 'on'], ['owner', 6, 150, 'alone'], ['reset', 7], ['owner', 6, 190, 'on']], ON190],
-  ['100 from next week on, then 190', B, [['owner', 7, 100, 'on', { climb: 'hold' }], ['owner', 6, 150, 'alone'], ['owner', 7, 190, 'on', { climb: 'hold' }], ['owner', 6, 200, 'on']], '182.5 200 202.5 202.5 202.5 202.5 202.5 122.5'],
+  ['100 from next week on, then 190', B, [['owner', 7, 100, 'on', { climb: 'hold' }], ['owner', 6, 150, 'alone'], ['owner', 7, 190, 'on', { climb: 'hold' }], ['owner', 6, 200, 'on']], '182.5 200 205 205 205 205 205 125'],   // it stood at 185: 15 more
   ['100 from next week on, and it stands: 5 more there too, as without the 150', B, [['owner', 7, 100, 'on', { climb: 'hold' }], ['owner', 6, 150, 'alone'], ['owner', 6, 190, 'on']], '182.5 190 105 105 105 105 105 62.5'],
   // the working week it stood beside has another exercise now, and only the deload is left: by the Coach's own numbers for the two weeks
   ['its next working week has another exercise by now', B, [['dl', 8, 130], ['owner', 7, 195, 'alone'], ['swapto', 9, 'Overhead Press', 'on', { load: '60' }], ['name', 'Bench Press'], ['owner', 7, 200, 'on']], '182.5 185 200 137.5 - - - -'],
@@ -265,6 +292,71 @@ const HAND = [ // name, the lift, what is pressed, weeks 5 to 12
   ['his deload behind four light weeks of the owner\u2019s', B, [['dl', 10, 130], ['coach', 11, 150, 'alone'], ...LOW, ['reset', 10], ['owner', 6, 185, 'on']], '182.5 185 185 185 185 130 150 120'],
   ['and 105 from now on there', B, [['dl', 10, 130], ['coach', 11, 150, 'alone'], ...LOW, ['reset', 10], ['owner', 6, 105, 'on']], '182.5 105 105 105 105 132.5 150 122.5'],
   ['or in all of them', B, [['swapto', 6, 'Dumbbell Press'], ['weeks', { 6: 160 }]].concat([6, 7, 8, 9, 10, 11, 12].map((w) => ['reset', w]), [['owner', 6, 190, 'on']]), ON190],
+  // ── What three readers found in the page of 30 Dec, number 19 ──
+  // The first and the last week have weeks on one side only: where these climb, the first one lies on that climb, and is no light one.
+  ['a light lift that climbs a plate a week, from its first week on', F, [['now', 1], ['all'], ['climb', UP], ['owner', 1, 12.5, 'on']], '12.5 15 17.5 20 22.5 25 27.5 30 32.5 35 37.5 25'],
+  ['the same by the Coach', F, [['now', 1], ['all'], ['climb', UP], ['coach', 1, 15]], '15 20 22.5 27.5 30 35 37.5 42.5 45 50 52.5 35'],
+  ['one that climbs two plates a week', F, [['now', 1], ['all'], ['climb', UP.map((x, j) => j < 11 ? 2 * x - 10 : 35)], ['owner', 1, 12.5, 'on']], '12.5 17.5 22.5 27.5 32.5 37.5 42.5 47.5 52.5 57.5 62.5 37.5'],
+  ['one that climbs a plate every second week', F, [['now', 1], ['all'], ['climb', [10, 12.5, 12.5, 15, 15, 17.5, 17.5, 20, 20, 22.5, 22.5, 12.5]], ['owner', 1, 12.5, 'on']], '12.5 15 15 17.5 17.5 20 20 22.5 22.5 25 25 15'],
+  ['a heavier first week by itself, then its own number again', B, [['now', 1], ['all'], ['climb', ONE], ['owner', 1, 145, 'alone'], ['owner', 1, 135, 'on']], '135 140 145 150 155 160 165 170 175 180 185 120'],
+  ['an easy first week of his put on the line, and then 140', B, [['now', 1], ['all'], ['climb', [100].concat(ONE.slice(1))], ['owner', 1, 135, 'alone'], ['owner', 1, 140, 'on']], '140 145 150 155 160 165 170 175 180 185 190 122.5'],
+  // the owner's step from the second week on makes no light week of the first one, which stands as he wrote it
+  ['215 from the second week on, then 145 from the first on: 10 more on both sides of the step', B, [['now', 1], ['all'], ['climb', ONE], ['owner', 2, 215, 'on', { climb: 'hold' }], ['owner', 1, 145, 'on']], '145 225 225 225 225 225 225 225 225 225 225 147.5'],
+  // The last working week has no working week after it that tells where the line is.
+  ['a light last working week, and another number for the lighter week after it: the next round', B, [['owner', 11, 100, 'alone'], ['owner', 12, 80, 'on'], ['round']], '182.5 185 187.5 190 192.5 195 197.5 80'],
+  ['the same by the Coach', B, [['coach', 11, 100, 'alone'], ['coach', 12, 140, 'alone'], ['round']], '182.5 185 187.5 190 192.5 195 197.5 140'],
+  ['the same in weeks he writes anew', B, [['coach', 11, 100, 'alone'], ['weeks', { 12: 140 }], ['round']], '182.5 185 187.5 190 192.5 195 197.5 140'],
+  ['no lighter week at the end, and the last one by itself', B, [['work', 12, 200], ['owner', 12, 150, 'alone'], ['owner', 6, 190, 'on']], '182.5 190 192.5 195 197.5 200 202.5 150'],
+  ['the same: the next round', B, [['work', 12, 200], ['owner', 12, 150, 'alone'], ['round']], '182.5 185 187.5 190 192.5 195 197.5 200'],
+  ['the last one alone, where it had no load before and no lighter one follows: his line there', B, [['work', 12, 0], ['weeks', { 12: 200 }], ['owner', 6, 190, 'on']], '182.5 190 192.5 195 197.5 200 202.5 205'],
+  ['the last one alone in weeks he writes anew, where no lighter one follows', B, [['work', 12, 200], ['weeks', { 12: 150 }], ['owner', 6, 190, 'on']], '182.5 190 192.5 195 197.5 200 202.5 150'],
+  ['the same: the next round', B, [['work', 12, 200], ['weeks', { 12: 150 }], ['round']], '182.5 185 187.5 190 192.5 195 197.5 200'],
+  ['one beside the line there goes along, and is none in the next round', B, [['work', 12, 200], ['owner', 12, 190, 'alone'], ['owner', 6, 190, 'on'], ['round']], '182.5 190 192.5 195 197.5 200 202.5 205'],
+  ['the same, and the Coach writes the others anew', B, [['work', 12, 200], ['coach', 12, 150, 'alone'], ['weeks', { 9: 200, 10: 202.5, 11: 205 }], ['round']], '182.5 185 187.5 190 200 202.5 205 200'],
+  // A jump of his own is no climb: more than a quarter, and more than two plates a week.
+  ['100 from next week on by the Coach, this one by itself, and taken back: the +5', B, [...BACK, ['plus', 182.5]], '182.5 132.5 187.5 192.5 192.5 197.5 197.5 122.5 | stands at 187.5, no offer'],
+  ['the same: the 10% off', B, [...BACK, ['off', 1]], '182.5 132.5 170 175 175 180 180 112.5 | off 187.5, from next week on'],
+  ['the same: 185 from now on', B, [...BACK, ['owner', 6, 185, 'on']], '182.5 185 187.5 192.5 192.5 197.5 197.5 122.5'],
+  ['100 for some weeks by the Coach, 190 again, and then 185 from now on', B, [['coach', 6, 100], ['coach', 9, 190], ['owner', 6, 185, 'on']], '182.5 185 190 190 190 190 195 117.5'],
+  ['this week light and the others heavier in one go, and then 200 from now on', B, [['weeks', Object.assign({ 6: 100 }, TENTH)], ['owner', 6, 200, 'on']], '182.5 200 207.5 210 212.5 215 217.5 120'],
+  ['a light one of his, then all of them a tenth heavier, and 200 from now on', B, [['coach', ...L], ['weeks', Object.assign({ 6: 110 }, TENTH)], ['owner', 6, 200, 'on']], '182.5 200 207.5 210 212.5 215 217.5 120'],
+  // What Today offers in a light week of its own starts after it: it goes by what the lift has there.
+  ['a light week, and last week\u2019s weight clean: next week has the 5 more already', B, [['owner', ...L], ['plus', 182.5]], '182.5 100 187.5 190 192.5 195 197.5 120 | stands at 187.5, no offer'],
+  ['two light weeks, and 185 clean', B, [['owner', ...L], ['owner', 7, 100, 'alone'], ['plus', 185]], '182.5 100 100 190 192.5 195 197.5 120 | stands at 190, no offer'],
+  ['the last working week a light one: no +5', B, [['now', 11], ['owner', 11, 100, 'alone'], ['plus', 195]], '182.5 185 187.5 190 192.5 195 100 120 | stands at 197.5, no offer'],
+  ['the same: the 10% raises nothing', B, [['now', 11], ['owner', 11, 100, 'alone'], ['off', 1]], '182.5 185 187.5 190 192.5 195 100 120 | off 197.5, no week ahead'],
+  ['a deload, and a light week right after it: the 10%', B, [['dl', 6, 110], ['owner', 7, 100, 'alone'], ['off', 1]], '182.5 110 100 170 172.5 175 177.5 107.5 | off 190, from week 8 on'],
+  ['the same: the +5', B, [['dl', 6, 110], ['owner', 7, 100, 'alone'], ['plus', 190]], '182.5 110 100 195 197.5 200 202.5 122.5 | stands at 190, from week 8 on'],
+  // Where the plan goes down from here on, last week's weight is no reason for more.
+  ['100 from next week on, and this week by itself: no +5 on last week\u2019s weight', B, [['owner', 7, 100, 'on'], ['owner', 6, 132.5, 'alone'], ['plus', 182.5]], '182.5 132.5 100 102.5 102.5 105 105 65 | stands at 100, no offer'],
+  ['100 from now on: no +5 on last week\u2019s weight', B, [['owner', 6, 100, 'on'], ['plus', 182.5]], '182.5 100 102.5 102.5 105 105 107.5 65 | stands at 100, no offer'],
+  ['a lighter block of the Coach\u2019s from now on: no +5 on last week\u2019s weight', B, [ANEW, ['plus', 182.5]], '182.5 150 152.5 155 157.5 160 162.5 120 | stands at 150, no offer'],
+  ['200 lifted over the plan, and 160 from now on: the +5 is offered', B, [['owner', 6, 160, 'on'], ['plus', 200]], '182.5 205 207.5 212.5 215 217.5 220 135 | stands at 160, from this week on'],
+  // three light weeks behind the owner, each said to be alone in its week: what was lifted in them is no sign that the lift stands lower
+  ['a stalled lift after three light weeks: 10% off what the plan has', B, [['now', 3], ['owner', 3, 100, 'alone'], ['now', 4], ['owner', 4, 100, 'alone'], ['now', 5], ['owner', 5, 100, 'alone'], ['now', 6], ['logs', { 1: 172.5, 2: 175, 3: 100, 4: 100, 5: 100 }], ['off', 1]], '100 167.5 170 172.5 175 177.5 180 110 | off 185, from this week on'],
+  ['a light week on the heavy one of two days: no +5 that would change nothing', B, [['days', 0.8], ['owner', ...L], ['plus', 182.5]], '182.5 100 187.5 190 192.5 195 197.5 120 | stands at 187.5, no offer'],
+  // 45 kg from next week on is a step in the line. Back in pounds its weeks stand on pound plates, 100 100 102.5 102.5 105 and a deload at 62.5: a hair beside what they were, and the same step
+  ['a step in the line set in kilos, this week by itself, and 190 in pounds: 5 more on both sides of it', B, [['kg'], ['owner', 7, 45, 'on'], ['owner', 6, 60, 'alone'], ['lb'], ['owner', 6, 190, 'on']], '182.5 190 105 105 107.5 107.5 110 65'],
+  ['trained as planned in a week by itself before a lower stretch: nothing to carry on', B, [['owner', 7, 100, 'on'], ['owner', 6, 132.5, 'alone'], ['carry', 132.5]], '182.5 132.5 100 102.5 102.5 105 105 65 | not offered'],
+  // ── A week the owner had changed for itself before the page knew the mark ──
+  ['160 alone from before the mark: the +5 starts next week', B, [['owner', 6, 160, 'alone'], ['unmark'], ['plus', 185]], '182.5 160 190 192.5 195 197.5 200 122.5 | stands at 187.5, from next week on'],
+  ['the same: the 10% off', B, [['owner', 6, 160, 'alone'], ['unmark'], ['off', 1]], '182.5 160 170 172.5 175 177.5 180 110 | off 187.5, from next week on'],
+  ['the same: 170 lifted there is no 170 for the weeks after it', B, [['owner', 6, 160, 'alone'], ['unmark'], ['carry', 170]], '182.5 160 187.5 190 192.5 195 197.5 120 | not offered'],
+  ['the same: the sheet turned to "from this week on"', B, [['owner', 6, 160, 'alone'], ['unmark'], ['goes']], '182.5 160 162.5 165 167.5 170 172.5 105 | "only" | 160 lb from week 6 on, up to 172.5 lb by week 11.'],
+  ['the same: another exercise from next week on by the Coach', B, [['owner', 7, 160, 'alone'], ['unmark'], ['swap', 7, 'Incline Press', 150]], '- - 150 152.5 155 155 157.5 95'],
+  ['220 alone from before the mark, then 190 from now on', B, [['owner', 6, 220, 'alone'], ['unmark'], ['owner', 6, 190, 'on']], ON190],
+  ['160 alone next week from before the mark, and 190 from now on: it stays', B, [['owner', 7, 160, 'alone'], ['unmark'], ['owner', 6, 190, 'on']], '182.5 190 160 195 197.5 200 202.5 122.5'],
+  ['a plate less than his from before the mark is on the line', B, [['owner', 6, 182.5, 'alone'], ['unmark'], ['owner', 6, 190, 'on']], '182.5 190 195 197.5 200 202.5 205 125'],
+  // the other repetitions of that week are no measure either: 180 for six is as much as 185 for five
+  ['150 for eight from before the mark, then 180 for six from now on', B, [['owner', 6, 150, 'alone', { count: '8' }], ['unmark'], ['owner', 6, 180, 'on', { count: '6' }]], '182.5 180 187.5 190 192.5 195 197.5 120'],
+  ['his light week of 100 for ten, then 180 for six from now on', B, [['weeks', { 6: 100 }, 0, { reps: 10 }], ['unmark'], ['owner', 6, 180, 'on', { count: '6' }]], '182.5 180 187.5 190 192.5 195 197.5 120'],
+  ['his light week of 135 for ten, the owner\u2019s 172.5 for five there, then 180 for six from now on', B, [['weeks', { 6: 135 }, 0, { reps: 10 }], ['owner', 6, 172.5, 'alone', { count: '5' }], ['unmark'], ['owner', 6, 180, 'on', { count: '6' }]], '182.5 180 182.5 185 187.5 190 192.5 120'],   // here the weeks after it take the six too, at 5 less: as much as before
+  ['his light week 8, of which the owner has changed the sets alone: it goes along as it did', B, [['raw', { 8: 100 }], ['owner', 8, 100, 'alone', { sets: '4' }], ['owner', 6, 190, 'on']], '182.5 190 192.5 102.5 197.5 200 202.5 122.5'],
+  ['his light 150, the owner\u2019s 180 there from before the mark: the +5', B, [['raw', { 6: 150 }], ['owner', 6, 180, 'alone'], ['unmark'], ['plus', 180]], '182.5 180 187.5 190 192.5 195 197.5 120 | stands at 185, no offer'],
+  ['the same: 190 from now on', B, [['raw', { 6: 150 }], ['owner', 6, 180, 'alone'], ['unmark'], ['owner', 6, 190, 'on']], ON190],
+  ['the same: the 10% off', B, [['raw', { 6: 150 }], ['owner', 6, 180, 'alone'], ['unmark'], ['off', 1]], '182.5 167.5 170 172.5 175 177.5 180 110 | off 185, from this week on'],
+  ['three light weeks from before the mark and the deload behind them: 190 ends them', B, [['dl', 9, 120], ...LOW, ['reset', 10], ['unmark'], ['owner', 6, 190, 'on']], '182.5 190 192.5 195 122.5 200 202.5 122.5'],
+  ['a light next week from before the mark, and the deload made light with it, stay under 190 from now on', B, [['dl', 8, 130], ['owner', 7, 100, 'on'], ['reset', 9], ['unmark'], ['owner', 6, 190, 'on']], '182.5 190 100 70 197.5 200 202.5 122.5'],
 ];
 // They share one page, put back to its start before each: with a page for each of them they took a minute.
 const NAMED = HAND.filter(([name]) => !process.env.FP176_ONLY || new RegExp(process.env.FP176_ONLY).test('one week alone: ' + name)); let shared = null;
@@ -292,17 +384,49 @@ serial('one week alone: the mark stays in the programme, and no word of it goes 
   await app.start(); assert(!/"alone"/.test(await p.evaluate(() => JSON.stringify(runnerSession) + JSON.stringify(localStorage.kt_runner_draft || ''))), 'the open workout carries it');
 }));
 
+serial('one week alone: a flat lift, 30 for this week alone, and then from this week on: the sheet asks whether it climbs', () => using(seed(), async (app, p) => {
+  await press(p, F, [['owner', 6, 30, 'alone']]);
+  const asks = (k) => p.evaluate((k) => (_pgLift('6/Push/Face Pull', { 'for': k }).asks || []).map((a) => a.id + ' ' + a.value), k);
+  eq([await asks('only'), await asks('on')], [['for only'], ['for on', 'climb climb']], 'the native sheet');
+  eq(await p.evaluate(() => { openRoutines(); _rtOpenEdit('Push', 'Face Pull'); const at = () => /HELD THIS FLAT/i.test(document.body.innerText), was = at(); _rtSet('scope', 'from'); return [was, at()]; }), [false, true], 'the web\u2019s');
+  eq(await p.evaluate(() => { const o = _pgDo('save:6/Push/Face Pull', null, { 'for': 'on', climb: 'hold' }); return [!!o.ok, getCustomRoutine().weeks.slice(4).map((w) => w.push[1].weight).join(' ')]; }), [true, '20 30 30 30 30 30 30 20'], 'and "Keep it there" keeps it');
+}));
+serial('one week alone: sets and a load changed together in the workout of a light week: the sets go on, the load stays, and both are said', () => using(seed(), async (app, p) => {
+  await press(p, B, [['owner', ...L]]); await app.start(); await app.edit(); await app.type(app.es, '4'); await app.type(app.ew, '110');
+  assert(/This week onward, the weight this week only/.test(await app.sheetText()), 'the switch: ' + (await app.sheetText()).slice(-260));
+  await app.programme(); await app.save();
+  eq([(await app.toast()).replace(/ ?(UNDO|Undo).*$/, ''), await p.evaluate(() => getCustomRoutine().weeks.slice(4, 11).map((w) => w.push[0].sets + 'x' + w.push[0].weight).join(' '))], ['Programme updated from this week on \u00b7 110 lb this week only', '3x182.5 4x110 4x187.5 4x190 4x192.5 4x195 4x197.5'], 'the toast, and weeks 5 to 11');
+}));
+serial('one week alone: a light week is no week to ask for more: the card on Today, and the hint in the workout', () => using(seed(), async (app, p) => {
+  const said = () => p.evaluate(() => fallbackCoachCard(getTodayActivity()).message), hint = async () => { await app.start(); await app.card(); const o = [await app.has('#runner-root .kt-overload'), await p.evaluate(() => (_wkModel(0).at.hint || { button: {} }).button.title || '')]; await p.evaluate(() => { runnerSession = null; runnerOpen = false; localStorage.removeItem('kt_runner_draft'); runnerCompleted = {}; runnerWeights = {}; runnerEngaged = false; paintRunner(); render(); }); return o; };
+  await p.evaluate(() => { const d = _ymdLocal(new Date(Date.now() - 6048e5)); lsSet('kt_sessions', [{ id: 8, type: 'Push', date: d, exercises: [{ name: 'Bench Press', isMain: true, sets: 3, reps: [5, 5, 5], weight: 182.5, weightLog: [182.5, 182.5, 182.5], rpe: 7, rpeLog: [7, 7, 7] }] }]); render(); });
+  const a = [/light on purpose/.test(await said()), await hint()]; await press(p, B, [['owner', ...L]]); await p.evaluate(() => render());
+  eq([a, await said(), await hint()], [[false, [true, 'Try 187.5 lb']], 'Bench Press is light on purpose this week: 100 lb. Leave it there, even if it feels easy.', [false, '']], 'an ordinary week, then the light one');
+}));
+
+// A top set and its back-offs in one row: the workout's card changes the sets of the one on screen, week by week as a row of its own. Which weeks are light ones is read off the whole row there too.
+serial('one week alone: the top set of a row with a load for each set, with a light week of his after one of the owner\u2019s own', () => using(seed(), async (app, p) => {
+  const go = (steps, set, lb) => p.evaluate(([steps, set, lb]) => { window._ktConfirm = (q) => q.onConfirm(); const r = getCustomRoutine(), W = r.weeks, all = () => W2().map((w) => w.push[0]).map((e) => (e.weights || [e.weight]).join('/')).join(' '), W2 = () => getCustomRoutine().weeks.slice(5);
+    W.forEach((w, j) => { const e = w.push[0], t = j === 11 ? 135 : j === 7 ? 112.5 : 212.5 + 2.5 * j; Object.keys(e).forEach((k) => { if (/^(rec|alone)$/.test(k)) delete e[k]; }); Object.assign(e, { sets: 3, reps: [5, 8, 8], weight: t, weights: [t, t - 40, t - 40] }); }); localStorage.removeItem('kt_routine_backup'); setCustomRoutine(r);
+    steps.forEach(([w, x, f]) => _pgDo('save:' + w + '/Push/Bench Press', null, { load: String(x), 'for': f })); const was = all();
+    runnerSession = { type: 'Push', startedAt: 1, exercises: [] }; const o = _runnerApplyToProgramme('rename', { oldName: 'Bench Press', ex: { name: 'Bench Press', sets: 3, reps: 5, weight: lb }, touched: { weight: true }, at: set }); runnerSession = null; const l = _progLine(getCustomRoutine().weeks, 0, (w) => _progHeavy(w, 'push', 'Bench Press'));
+    return [was, all(), l.slice(5).map((x) => Math.round(x.L * 2) / 2).join(' ')]; }, [steps, set, lb]);
+  // week 7 the owner's 150 for itself, week 8 his light 112.5: the top set 5 up from week 6 on
+  eq(await go([[7, 150, 'only']], 0, 230), ['225/185/185 150/122.5/122.5 112.5/72.5/72.5 232.5/192.5/192.5 235/195/195 237.5/197.5/197.5 135/95/95', '230/185/185 150/122.5/122.5 115/72.5/72.5 237.5/192.5/192.5 240/195/195 242.5/197.5/197.5 137.5/95/95', '230 232.5 235 237.5 240 242.5 137.5'], 'the top set 5 up');
+  eq((await go([], 0, 230))[1], '230/185/185 232.5/187.5/187.5 115/72.5/72.5 237.5/192.5/192.5 240/195/195 242.5/197.5/197.5 137.5/95/95', 'without a week of its own');
+}));
+
 // At random: what is right without a word of the light weeks is right with them. The same change from week c on, once with weights for single weeks before it and once without: from c on both
 // have the same loads. A week further on that is out of line by itself stands as typed, or lower where the line comes under it; one beside the line (a tenth at most) goes along with it.
 serial('at random: a weight for one week alone leaves no trace in the others', () => using(seed(), async (app, p) => {
   const base = await p.evaluate(() => localStorage.getItem('kt_routine')), bad = [], met = {}; let did = 0; await p.evaluate('window.MAKE=' + MAKE);
   for (let s = SEED; s < SEED + RUNS && !bad.length; s++) { const o = await p.evaluate(TRACE, [s, base]); did += o.did; Object.keys(o.met).forEach((k) => { met[k] = (met[k] || 0) + o.met[k]; }); o.bad.forEach((b) => bad.push([s].concat(b))); }
   assert(!bad.length, 'FP176_SEED=' + (bad[0] || [])[0] + ' FP176_RUNS=1: ' + J(bad).slice(0, 1800));
-  if (RUNS >= 300) eq(['owner', 'coach', 'weeks', 'raw', 'line', 'ahead', 'near', 'heavy', 'run', 'kg', 'two', 'climbs', 'end:owner', 'end:coach', 'end:weight', 'end:swap', 'end:plus', 'end:off', 'again', 'reps'].filter((k) => !(met[k] > 5)), [], 'met: ' + J(met));
+  if (RUNS >= 300) eq(['owner', 'coach', 'weeks', 'raw', 'line', 'ahead', 'near', 'heavy', 'run', 'kg', 'two', 'climbs', 'end:owner', 'end:coach', 'end:weight', 'end:swap', 'end:plus', 'end:off', 'again', 'reps', 'from week 1', 'the first one', 'the last one'].filter((k) => !(met[k] > (k === 'raw' ? 0 : 5))), [], 'met: ' + J(met));   // one nobody spoke of is met about ten times
   assert((met.unread || 0) <= 1 + 0.01 * (met.raw || 0), 'light weeks nobody spoke of that were not told from the others: ' + met.unread + ' of ' + met.raw);
 }));
 // The programme of a seed, on the page, and what is done to it: a lift, sometimes in two rows or with a load for each set, beside one or two others; in pounds or kilos, with deloads or none.
-function MAKE(seedNo, base) {
+function MAKE(seedNo, base, now) {
   let x = seedNo * 7919 + 13; const R = (n) => { x = (x * 1103515245 + 12345) & 0x7fffffff; return (x >> 8) % n; }, any = (a) => a[R(a.length)];
   const kg = seedNo % 2 === 1; localStorage.setItem('kt_unit_w', kg ? 'kg' : 'lb'); window._ktConfirm = (q) => q.onConfirm(); window.render = () => {};
   const pl = (lb) => kg ? wStore(Math.round(lb / 2.20462 / 1.25) * 1.25) : Math.round(lb / 2.5) * 2.5, unit = (lb) => String(wDisp(pl(lb))), nm = any(['Bench Press', 'Overhead Press', 'Cable Fly']), light = any([[4, 8, 12], [12], [6, 12], []]);
@@ -313,57 +437,60 @@ function MAKE(seedNo, base) {
   const put = (raw) => { localStorage.setItem('kt_routine', raw); localStorage.removeItem('kt_weights'); localStorage.removeItem('kt_routine_backup'); _lsCache = {}; window._routineScope = null; }, dl = (w) => _isDeloadWk(getCustomRoutine().weeks[w - 1]);
   const own = (w, lb, only, more) => _pgDo('save:' + w + '/Push/' + nm, null, Object.assign({ load: unit(lb), 'for': only ? 'only' : 'on' }, more || {})), tool = (w, lb, only, more) => executeCoachTool('edit_programme_exercise', Object.assign({ day: 'Push', exercise: nm, action: 'change', from_week: w, weight: +unit(lb) }, only ? { only_this_week: true } : {}, more || {}));
   const anew = (w, lb) => { const W = getCustomRoutine().weeks[w - 1], g = pl(lb) / _rowTop(_progHeavy(W, 'push', nm)); return executeCoachTool('update_routine_weeks', { weeks: [{ wk: w, bName: W.bName, bColor: W.bColor, push: W.push.map((e) => { const f = (v) => +unit(e.name === nm ? v * g : v), r = { name: e.name, sets: e.sets, reps: e.reps, rpe: e.rpe, weight: f(e.weight), isMain: !!e.isMain }; if (e.weights) r.weights = e.weights.map(f); return r; }) }] }); };
-  currentWeek = 6; const tops = () => getCustomRoutine().weeks.map((w) => { const l = _progRanked(w, 'push', nm).concat(_progRanked(w, 'push', 'Incline Press')); return l.map((r) => _rowTop(r)); });
+  currentWeek = now || 6; const tops = () => getCustomRoutine().weeks.map((w) => { const l = _progRanked(w, 'push', nm).concat(_progRanked(w, 'push', 'Incline Press')); return l.map((r) => _rowTop(r)); });
   return { R, any, kg, pl, unit, nm, light, w0, two, climbs, put, dl, own, tool, anew, tops, plate: kg ? 2.76 : 2.5 };
 }
 function TRACE([seedNo, base]) {
-  const { R, any, kg, pl, unit, nm, light, w0, two, climbs, put, dl, own, tool, anew, tops, plate } = MAKE(seedNo, base), S = JSON.stringify, bad = [], met = {}, saw = (k) => { met[k] = (met[k] || 0) + 1; }; let did = 0;
+  const now = seedNo % 4 === 3 ? 1 : 6, end0 = seedNo % 5 < 2 ? 0 : 1;   // in the first week of the programme too, and up to its last working week
+  const { R, any, kg, pl, unit, nm, light, w0, two, climbs, put, dl, own, tool, anew, tops, plate } = MAKE(seedNo, base, now), S = JSON.stringify, bad = [], met = {}, saw = (k) => { met[k] = (met[k] || 0) + 1; }; let did = 0;
   if (kg) saw('kg'); if (two) saw('two'); if (climbs) saw('climbs');
   // the line: as the Coach wrote it, or moved by the owner first, from one week on or two
-  const lines = Array.from({ length: R(3) }, () => [6 + R(5), w0 * (0.8 + R(9) / 20)]), work = [6, 7, 8, 9, 10, 11, 12].filter((w) => !dl(w)), c = R(2) ? work[0] : work[R(Math.max(1, work.length - 1))], end = any(['owner', 'owner', 'coach', 'weight', 'swap', 'plus', 'off'].filter((e) => c === 6 || !/weight|plus|off/.test(e)));
+  const lines = Array.from({ length: R(3) }, () => [now + R(5), w0 * (0.8 + R(9) / 20)]), work = Array.from({ length: 13 - now }, (_, i) => now + i).filter((w) => !dl(w)), c = R(2) ? work[0] : work[R(Math.max(1, work.length - 1))], end = any(['owner', 'owner', 'coach', 'weight', 'swap', 'plus', 'off'].filter((e) => c === now || !/weight|plus|off/.test(e)));
   lines.forEach(([w, lb]) => { if (!dl(w) && own(w, lb, false).ok) saw('line'); }); const lined = localStorage.getItem('kt_routine');
   const Y = w0 * (0.7 + R(13) / 20), climb = R(4) === 0 ? { climb: 'hold' } : {}, n2 = !two && seedNo % 3 === 0 && /owner|coach/.test(end) && [3, 6, 12][seedNo % 9 / 3], last = () => { if (end === 'owner') return own(c, Y, false, n2 ? Object.assign({ count: String(n2) }, climb) : climb); if (end === 'coach') return tool(c, Y, false, n2 ? { reps: n2 } : {}); if (end === 'weight') return executeCoachTool('set_exercise_weight', { name: nm, weight: +unit(Y) }); if (end === 'swap') return tool(c, Y, false, { action: 'swap', rename_to: 'Incline Press' }); return null; };
-  const from0 = localStorage.getItem('kt_routine'), tap = end === 'plus' || end === 'off', put1 = () => { put(from0); currentWeek = 6; };
-  // +5 and 10% off, from what the lift stands at (at: the load) and the week they start in
-  const taps = (at) => { const L = at || _prescribedLb(nm); if (end === 'plus') _writeLoadLocal(nm, _progTargetLb({ weight: L }), 1); else _writeLoadLocal(nm, _snapU(L * 0.9), -1); return { ok: true }; };
-  put1(); const from = tops(), stands = _prescribedLb(nm), line = _progLine(getCustomRoutine().weeks, 0, (w) => _progHeavy(w, 'push', nm)), L0 = (w) => line[w - 1].L; if (!tap && Math.abs(pl(Y) - L0(c)) < plate / 2) return { bad, met, did };   // no change without them
+  const from0 = localStorage.getItem('kt_routine'), tap = end === 'plus' || end === 'off', put1 = () => { put(from0); currentWeek = now; };
+  // +5 and 10% off, from what the lift stands at: as good as pressed in the first week that is none of its own
+  const taps = () => { const L = _prescribedLb(nm); if (end === 'plus') _writeLoadLocal(nm, _progTargetLb({ weight: L }), 1); else _writeLoadLocal(nm, _snapU(L * 0.9), -1); return { ok: true }; };
+  put1(); const from = tops(), line = _progLine(getCustomRoutine().weeks, 0, (w) => _progHeavy(w, 'push', nm)), L0 = (w) => line[w - 1].L; if (!tap && Math.abs(pl(Y) - L0(c)) < plate / 2) return { bad, met, did };   // no change without them
   // a run of weeks from c on, clearly lighter or heavier than the line, and perhaps one further on by itself
   const ones = {}, run = 1 + R(3), log = []; let at = work.indexOf(c), raw = false;
-  for (let i = 0; i < run && at + i < work.length - 1; i++) ones[work[at + i]] = any(tap ? [0.4, 0.5, 0.6, 0.7] : [0.4, 0.5, 0.6, 0.7, 0.8, 1.25]);
-  const far = at + run + 1; if (R(2) && far < work.length - 1 && end !== 'swap') ones[work[far]] = any([0.4, 0.6, 0.8, 0.94, 1.06, 1.25]);
+  for (let i = 0; i < run && at + i < work.length - end0; i++) ones[work[at + i]] = any(tap ? [0.4, 0.5, 0.6, 0.7] : [0.4, 0.5, 0.6, 0.7, 0.8, 1.25]);
+  const far = at + run + 1; if (R(2) && far < work.length - end0 && end !== 'swap') ones[work[far]] = any([0.4, 0.6, 0.8, 0.94, 1.06, 1.25]);
   if (line.some((x) => x.one)) return { bad: [[seedNo, 'a week the owner has spoken of is read as one of its own', S(from.map((l) => l[0])), 'lines ' + S(lines)]], met, did };
-  const order = Object.keys(ones).map(Number), blind = !lines.length && run < 3 && order.length === Math.min(run, work.length - 1 - at) && order.every((w) => ones[w] <= 0.6); if (R(2)) order.reverse();
-  order.forEach((w) => { const who = any(blind ? ['raw', 'raw', 'coach'] : ['owner', 'coach', 'weeks']), lb = L0(w) * ones[w], o = who === 'owner' ? own(w, lb, true) : who === 'coach' ? tool(w, lb, true) : who === 'weeks' ? anew(w, lb) : { ok: true };
+  const order = Object.keys(ones).map(Number), blind = !lines.length && run < (now === 1 && !at ? 2 : 3) && order.length === Math.min(run, work.length - 1 - at) && order.every((w) => ones[w] <= 0.6); if (R(2)) order.reverse();
+  order.forEach((w) => { const who = any(blind ? ['raw', 'raw', 'coach', 'weeks', 'owner'] : ['owner', 'coach', 'weeks']), lb = L0(w) * ones[w], o = who === 'owner' ? own(w, lb, true) : who === 'coach' ? tool(w, lb, true) : who === 'weeks' ? anew(w, lb) : { ok: true };
     if (who === 'raw') { const q = getCustomRoutine(); q.weeks[w - 1].push.forEach((r) => { if (r.name !== nm) return; const g = pl(lb) / L0(w); r.weight = pl(r.weight * g); if (r.weights) r.weights = r.weights.map((v) => pl(v * g)); }); setCustomRoutine(q); raw = true; }
     if (o && o.ok) saw(who); log.push([w, who, Math.round(lb), o && o.ok]); });
-  // One nobody spoke of may lie too near the weeks around it to be told from them: how many do is held below.
+  // One nobody spoke of may lie too near the weeks around it to be told from them: how many do is held below. (Two light weeks that open the programme are not tried: nothing tells them from a step.)
   const read = _progLine(getCustomRoutine().weeks, 0, (w) => _progHeavy(w, 'push', nm)), raws = log.filter((q) => q[1] === 'raw').map((q) => q[0]);
   if (raws.some((w) => read[w - 1] && !read[w - 1].guess)) { saw('unread'); return { bad, met, did }; }
   // A number of the Coach's that lies beside his own line is his line from then on (_progAnew): with the owner's steps in the line the two sides are no longer measured alike.
   if (lines.length && log.some(([w, who, lb, ok]) => who === 'weeks' && ok && line[w - 1].H > 0 && Math.abs(lb / line[w - 1].H - 1) <= 0.12)) return { bad, met, did };
   // One of the Coach's off the line of the two weeks around it (the owner's step comes right after it) that is put on that line is no week of its own: by hand above.
-  const ord = line.filter((x) => x && x.work), beside = (w, v) => { const y = line[w - 1], k = ord.indexOf(y), a = ord[k - 1] || ord[k + 2], b = ord[k + 1] || ord[k - 2], lo = Math.min(a.L, b.L), hi = Math.max(a.L, b.L), t = 1.5 * plate; return y.at && hi <= 1.1 * lo && (y.L < lo - t ? v > y.L && v <= hi + t : y.L > hi + t && v < y.L && v >= lo - t); };
+  const ord = line.filter((x) => x && x.work), beside = (w, v) => { const y = line[w - 1], k = ord.indexOf(y), on = (g, h) => g && h ? { L: 2 * g.L - h.L } : null, a = ord[k - 1] || on(ord[k + 1], ord[k + 2]), b = ord[k + 1] || on(ord[k - 1], ord[k - 2]), lo = Math.min(a.L, b.L), hi = Math.max(a.L, b.L), t = 1.5 * plate; return y.at && hi <= 1.1 * lo && (y.L < lo - t ? v > y.L && v <= hi + t : y.L > hi + t && v < y.L && v >= lo - t); };
   if (lines.length && log.some(([w, who]) => who !== 'raw' && beside(w, tops()[w - 1][0]))) return { bad, met, did };
   // what they are now: his new number for a week the owner has changed himself is not in the programme
   const guess = (w) => log.some((q) => q[0] === w && q[1] === 'raw') && w > c;   // nobody spoke of it: a part of the plan, which goes along
   const typed = tops(), made = localStorage.getItem('kt_routine'), one = (w) => ones[w] && Math.abs(typed[w - 1][0] - L0(w)) >= plate / 2, free = work.filter((w) => w >= c && !one(w))[0], kind = {}; let on = !tap;
   work.filter((w) => w >= c).forEach((w) => { if (!one(w)) { on = false; return; } kind[w] = on ? 'run' : 'ahead'; }); if (Object.values(kind).filter((k) => k === 'run').length > 1) saw('run');
+  if (tap && !free) return { bad, met, did };   // no week left that takes it
+  if (now === 1) saw('from week 1'); if (one(work[work.length - 1])) saw('the last one'); if (one(1)) saw('the first one');
   // without them, and with them. still: what is typed stands there already and the weeks after it stay as they are, so there was nothing to save
-  put1(); let a = { ok: true }; if (tap) { currentWeek = free; taps(stands); currentWeek = 6; } else a = last(); const want = tops(), wanted = localStorage.getItem('kt_routine'); if (!a || !a.ok) return { bad, met, did };
+  put1(); let a = { ok: true }; if (tap) { currentWeek = free; taps(); currentWeek = now; } else a = last(); const want = tops(), wanted = localStorage.getItem('kt_routine'); if (!a || !a.ok) return { bad, met, did };
   put(made); const b = tap ? taps() : last(), got = tops(), gotten = localStorage.getItem('kt_routine'), still = gotten === made; did++; saw('end:' + end); if (n2) saw('reps');
   const q0 = pl(Y) / L0(c), quarter = Math.min(Math.abs(q0 - 0.75), Math.abs(q0 - 1.25)) < 0.04, edge = raw && !tap && (quarter || (/coach|weight/.test(end) && Math.abs(pl(Y) / typed[c - 1][0] - 1) <= 0.25));   // a line read off the weeks around it may be a plate beside the real one, and a change of a quarter goes the other way there; a number of the Coach's like the light one moves them all by as much
   if (!edge && (!b || !b.ok)) bad.push(['the change was refused', S(b)]);
   got.forEach((l, j) => { const w = j + 1, m = want[j], say = (t, x) => bad.length || bad.push([t, 'week ' + w, 'has ' + l, 'should have ' + x, 'without them ' + m, 'typed ' + typed[j], 'stood ' + from[j], S(log), end + ' from ' + c + ' on: ' + unit(Y) + ' ' + S(climb), nm + (kg ? ' kg' : ' lb'), 'lines ' + S(lines), 'light ' + light]);
     if (w < c || edge) return; const folded = still || typed[j].length !== from[j].length; if (!folded && l.length !== m.length) return say('another number of rows', m.length);   // the owner's own change makes the two rows of its week one
-    if (kind[w] !== 'ahead') return l.slice(0, folded ? 1 : 9).forEach((v, i) => { if (!(i && quarter) && Math.abs(v - m[i]) > (i || raw || dl(w) || end === 'swap' ? (i ? 3 : 1) * plate + 0.3 : 0.06)) say('a trace', m); });   // a second row goes by its share of the first one, read off loads that are on their plates
+    if (kind[w] !== 'ahead') return l.slice(0, folded ? 1 : 9).forEach((v, i) => { if (!(i && quarter) && Math.abs(v - m[i]) > (i || raw || dl(w) || end === 'swap' ? (i ? 3 : raws.includes(1) ? 2 : 1) * plate + 0.3 : 0.06)) say('a trace', m); });   // a second row goes by its share of the first one, read off loads that are on their plates; a light first week by the climb behind it: a plate beside its place, and one of rounding
     if (tap && w < free) return Math.abs(l[0] - typed[j][0]) > 0.06 && say('before the week the tap starts in', typed[j]);
     const t = typed[j][0], l0 = L0(w), v0 = m[0], q = v0 / l0, apart = Math.abs(t / l0 - 1) > 0.1 && !guess(w); saw('ahead'); if (!apart) saw('near'); if (t > l0) saw('heavy');
-    const x = end === 'swap' ? t * q : apart ? (t <= v0 + 0.06 || q >= 1 ? t : t * q) : q >= 0.75 && q <= 1.25 ? t + v0 - l0 : t * q;
+    const x = end === 'swap' || guess(w) ? t * q : apart ? (t <= v0 + 0.06 || q >= 1 ? t : t * q) : q >= 0.75 && q <= 1.25 ? t + v0 - l0 : t * q;
     if (!l.some((y) => Math.abs(y - x) <= (x === t && end !== 'swap' ? 0.06 : (end === 'swap' || guess(w) ? 1 : 0.5) * plate + 0.3))) say(apart ? 'one ahead, not as typed' : 'one beside the line did not go along', x);
   });
   // and once more on what it has become, by the owner or the Coach: what was typed over a light week may not make a week of its own of it
   if (!bad.length && !edge && !still && !tap && end !== 'swap') {
-    const Y2 = pl(Y * [1.07, 0.93, 1.3][Math.floor(seedNo / 4) % 3]), again = (raw) => { put(raw); currentWeek = 6; const r = Math.floor(seedNo / 2) % 2 ? own(c, Y2, false, { climb: 'hold' }) : tool(c, Y2, false); return r && r.ok ? tops() : null; }, w2 = again(wanted), g2 = again(gotten);
+    const Y2 = pl(Y * [1.07, 0.93, 1.3][Math.floor(seedNo / 4) % 3]), again = (raw) => { put(raw); currentWeek = now; const r = Math.floor(seedNo / 2) % 2 ? own(c, Y2, false, { climb: 'hold' }) : tool(c, Y2, false); return r && r.ok ? tops() : null; }, w2 = again(wanted), g2 = again(gotten);
     if (w2 && g2) { saw('again'); g2.forEach((l, j) => { const w = j + 1; if (w >= c && kind[w] !== 'ahead' && !bad.length && Math.abs(l[0] - w2[j][0]) > (raw || dl(w) ? 2 : 1) * plate + 0.3) bad.push(['a trace at the second change', 'week ' + w, S(g2.map((x) => x[0])), 'without them ' + S(w2.map((x) => x[0])), 'before it ' + S(got.map((x) => x[0])), 'typed ' + S(typed.map((x) => x[0])), S(log), end + ' from ' + c + ' on: ' + unit(Y) + ' ' + S(climb) + ', then ' + unit(Y2) + (Math.floor(seedNo / 2) % 2 ? ' by the owner' : ' by the Coach'), nm + (kg ? ' kg' : ' lb'), 'lines ' + S(lines), 'light ' + light]); }); }
     put(gotten); }
   // a lighter week stays under the line of the working weeks beside it, where it was
@@ -373,23 +500,26 @@ function TRACE([seedNo, base]) {
   return { bad, met, did };
 }
 // At random: what the Coach writes for several weeks at once. All the working weeks that are left, be it but for one: that is as good as a programme that has always read so. Three weeks or more, and others left after them:
-// those go as they would there, and the ones left get no load further than a tenth from what they had and what the new one comes to on the line they were on. Two weeks: as said one by one.
+// those go as they would there, and the ones left get no load further than a tenth from what they had and what the new one comes to on the line they were on (a light one among them: its share of that). Two weeks: as said one by one.
 // And it is all one whether he sends the weeks along that he leaves as they are.
 serial('at random: several weeks the Coach writes at once are his line, or a stretch of it', () => using(seed(), async (app, p) => {
   const base = await p.evaluate(() => localStorage.getItem('kt_routine')), bad = [], met = {}; await p.evaluate('window.MAKE=' + MAKE);
   for (let s = SEED; s < SEED + RUNS && !bad.length; s++) { const o = await p.evaluate(BLOCK, [s, base]); Object.keys(o.met).forEach((k) => { met[k] = (met[k] || 0) + o.met[k]; }); o.bad.forEach((b) => bad.push([s].concat(b))); }
   assert(!bad.length, 'FP176_SEED=' + (bad[0] || [])[0] + ' FP176_RUNS=1: ' + J(bad).slice(0, 1800));
-  if (RUNS >= 300) eq(['all', 'but one', 'stretch', 'two', 'whole', 'before 1', 'before 2', 'before 3', 'owner', 'coach', 'weight', 'plus', 'off', 'again', 'left'].filter((k) => !(met[k] > 5)), [], 'met: ' + J(met));
+  if (RUNS >= 300) eq(['all', 'but one', 'stretch', 'two', 'whole', 'before 1', 'before 2', 'before 3', 'before 4', 'owner', 'coach', 'weight', 'plus', 'off', 'again', 'left'].filter((k) => !(met[k] > 5)), [], 'met: ' + J(met));
 }));
 function BLOCK([seedNo, base]) {
   const { R, any, pl, unit, nm, light, w0, put, dl, own, tool, tops, plate } = MAKE(seedNo, base), S = JSON.stringify, bad = [], met = {}, saw = (k) => { met[k] = (met[k] || 0) + 1; }, raw = () => localStorage.getItem('kt_routine');
   const work = [6, 7, 8, 9, 10, 11, 12].filter((w) => !dl(w)), top = (w) => _rowTop(_progHeavy(getCustomRoutine().weeks[w - 1], 'push', nm)), kind = any(['all', 'but one', 'stretch', 'two']); if (work.length < 5) return { bad, met };
   // the weeks he writes, and at what: a new line of his own, up to half as heavy or a third heavier
   const n = work.length, len = kind === 'stretch' ? 3 + R(n - 3) : 2, i0 = kind === 'all' || kind === 'but one' ? R(2) : R(n - len), left = kind === 'but one' ? i0 + 1 + R(n - i0 - 2) : -1, g = any([0.5, 0.6, 0.7, 0.8, 0.9, 1.1, 1.2, 1.3]), up = any([0, 2.5, 5].concat(kind === 'stretch' ? [w0 * g * 0.12] : []));
-  const set = work.slice(i0, kind === 'all' || kind === 'but one' ? n : i0 + len).filter((w) => w !== work[left]), to = (w) => w0 * g + up * (w - 6), c = R(2) ? work[0] : any(set), before = R(4), whole = R(2);
-  // before it: nothing, a weight of the Coach's from now on, a number of his for one of these weeks alone, or a change of the owner's that is taken back
-  const line0 = tops(); if (before === 1) executeCoachTool('set_exercise_weight', { name: nm, weight: +unit(w0 * (0.85 + R(7) / 20)) }); if (before === 2) tool(any(set), w0 * any([0.5, 0.75, 1.2]), true); if (before === 3) { own(any(work), w0 * any([0.6, 0.8, 1.15]), false); _pgDo('reset:6/Push', null, null); } saw('before ' + before);
-  const was = tops(), from = raw(), base1 = before === 2 ? line0 : was, heavy = (w) => pl(to(w)), write = (weeks) => executeCoachTool('update_routine_weeks', { weeks: weeks.map((w) => { const W = getCustomRoutine().weeks[w - 1], q = set.includes(w) ? heavy(w) / top(w) : 1; return { wk: w, bName: W.bName, bColor: W.bColor, push: W.push.map((e) => { const f = (v) => +unit(e.name === nm ? v * q : v), r = { name: e.name, sets: e.sets, reps: e.reps, rpe: e.rpe, weight: f(e.weight), isMain: !!e.isMain }; if (e.weights) r.weights = e.weights.map(f); return r; }) }; }) });
+  const set = work.slice(i0, kind === 'all' || kind === 'but one' ? n : i0 + len).filter((w) => w !== work[left]), to = (w) => w0 * g + up * (w - 6), c = R(2) ? work[0] : any(set), before = R(5), whole = R(2);
+  // before it: nothing, a weight of the Coach's from now on, a number of his for one of these weeks alone, a change of the owner's that is taken back, or a light week in his plan
+  const line0 = tops(); if (before === 1) executeCoachTool('set_exercise_weight', { name: nm, weight: +unit(w0 * (0.85 + R(7) / 20)) }); if (before === 2) tool(any(set), w0 * any([0.5, 0.75, 1.2]), true); if (before === 3) { own(any(work), w0 * any([0.6, 0.8, 1.15]), false); _pgDo('reset:6/Push', null, null); }
+  let dip = 0;
+  if (before === 4) { const q = getCustomRoutine(), w = any(work.slice(1, -1)), g = any([0.5, 0.6]); dip = w; q.weeks[w - 1].push.forEach((r) => { if (r.name !== nm) return; r.weight = pl(r.weight * g); if (r.weights) r.weights = r.weights.map((v) => pl(v * g)); }); setCustomRoutine(q); }   // a light week of his nobody has spoken of
+  saw('before ' + before);
+  const was = tops(), from = raw(), base1 = before === 2 || before === 4 ? line0 : was, heavy = (w) => pl(to(w)), write = (weeks) => executeCoachTool('update_routine_weeks', { weeks: weeks.map((w) => { const W = getCustomRoutine().weeks[w - 1], q = set.includes(w) ? heavy(w) / top(w) : 1; return { wk: w, bName: W.bName, bColor: W.bColor, push: W.push.map((e) => { const f = (v) => +unit(e.name === nm ? v * q : v), r = { name: e.name, sets: e.sets, reps: e.reps, rpe: e.rpe, weight: f(e.weight), isMain: !!e.isMain }; if (e.weights) r.weights = e.weights.map(f); return r; }) }; }) });
   if (set.some((w) => Math.abs(heavy(w) - was[w - 1][0]) < plate / 2) || S(work.map((w) => was[w - 1][0])) === S(work.map(heavy))) return { bad, met };   // he changes every one of them
   const all = [6, 7, 8, 9, 10, 11, 12], o = write(whole ? all : set); if (!o || !o.ok) return { bad: [['the weeks were refused', S(o)]], met }; saw(kind); if (whole) saw('whole'); const made = raw(), had = tops();
   // the other way to the same programme: without a history, or week by week, or the weeks he leaves not sent
@@ -406,8 +536,8 @@ function BLOCK([seedNo, base]) {
     const want = go(plain(), twice), N = got[c - 1][0], z = work.find((w) => w > set[set.length - 1]), up1 = twice ? after[z - 1][0] / had[z - 1][0] : 1, prev = twice ? after : had;
     // what is typed on a way back goes no further than his line there
     if (c >= set[0] && !(twice && S(after) !== S(mid))) set.filter((w) => w >= c).forEach((w) => { const v = got[w - 1][0], x = want[w - 1][0], l = base1[w - 1][0] * up1, to = N * base1[w - 1][0] / base1[c - 1][0], hi = Math.max(prev[w - 1][0], l, to), lo = Math.min(prev[w - 1][0], l, to), t = 1.5 * plate + 0.3;
-      if (!bad.length && Math.abs(v - x) > 0.06 && !flat && !(x > hi + t - plate && v >= hi - plate && v < x) && !(x < lo - t + plate && v <= lo + plate && v > x)) bad.push(['in the stretch, week ' + w + (twice ? ', at the second change' : ''), S(got.map((l) => l[0])), 'and without a history ' + S(want.map((l) => l[0]))].concat(told)); });
-    if (!flat) work.filter((w) => w > (c < set[0] ? c : set[set.length - 1])).forEach((w) => { saw('left'); const h = had[w - 1][0], y = N * base1[w - 1][0] / base1[c - 1][0], v = got[w - 1][0]; if (!bad.length && (v > 1.2 * Math.max(h, y, N) + 2 * plate || v < 0.8 * Math.min(h, y, N) - 2 * plate)) bad.push(['after the stretch, week ' + w + (twice ? ', at the second change' : '') + ': ' + v + ' where it had ' + h + ' and the new one comes to ' + Math.round(y), S(got.map((l) => l[0]))].concat(told)); });
+      if (!bad.length && Math.abs(v - x) > 0.06 && !flat && !(x > hi + t - plate && v >= hi - 1.5 * plate && v < x) && !(x < lo - t + plate && v <= lo + 1.5 * plate && v > x)) bad.push(['in the stretch, week ' + w + (twice ? ', at the second change' : ''), S(got.map((l) => l[0])), 'and without a history ' + S(want.map((l) => l[0]))].concat(told)); });
+    if (!flat) work.filter((w) => w > (c < set[0] ? c : set[set.length - 1])).forEach((w) => { saw('left'); const h = had[w - 1][0], k = w === dip && !set.includes(w) ? h / base1[w - 1][0] : 1, y = N * k * base1[w - 1][0] / base1[c - 1][0], v = got[w - 1][0]; if (!bad.length && (v > 1.2 * Math.max(h, y, N * k) + 2 * plate || v < 0.8 * Math.min(h, y, N * k) - 2 * plate)) bad.push(['after the stretch, week ' + w + (twice ? ', at the second change' : '') + ': ' + v + ' where it had ' + h + ' and the new one comes to ' + Math.round(y), S(got.map((l) => l[0]))].concat(told)); });
   });
   return { bad, met };
 }
