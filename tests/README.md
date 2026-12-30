@@ -858,7 +858,10 @@ localStorage value but the key's (only whether there is one and whether it is th
 probe's), adds the probe's key and a starter programme where there are none, puts a
 workout left under way away by the page's own way (its small bar stands over the tab
 bar on every tab, and the combos hold the bar at its own 83; the shell's last drill
-leaves one on that phone; `restore` brings it back), and checks the root: a tab pass that finds the classic one (a decline, a verdict, a
+leaves one on that phone; `restore` brings it back), lets a programme that only begins
+next Monday begin this week (a new starter programme does, and tab-glass's ninth
+launch leaves one: no day of this week is in it, and the combos ask for one), and
+checks the root: a tab pass that finds the classic one (a decline, a verdict, a
 trip, the bar's switch off: plan delta 16.7) turns it back on through TrovoShell and
 launches again; the shell's folder and UserDefaults copies (`fp.policy` among
 them: a launch with `-fpPolicyFile` rewrites it) are kept before the first launch
