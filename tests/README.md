@@ -855,8 +855,10 @@ launch with `-fpPolicyFile fp-policy-offs.json -fpPolicyEvery 0`: build 60's loo
 the chat presented `.overFullScreen`, the only root where that style is asserted;
 an iOS 17 or 18 phone builds the classic root either way). `prepare` keeps every
 localStorage value but the key's (only whether there is one and whether it is the
-probe's), adds the probe's key and a starter programme where there are none, and
-checks the root: a tab pass that finds the classic one (a decline, a verdict, a
+probe's), adds the probe's key and a starter programme where there are none, puts a
+workout left under way away by the page's own way (its small bar stands over the tab
+bar on every tab, and the combos hold the bar at its own 83; the shell's last drill
+leaves one on that phone; `restore` brings it back), and checks the root: a tab pass that finds the classic one (a decline, a verdict, a
 trip, the bar's switch off: plan delta 16.7) turns it back on through TrovoShell and
 launches again; the shell's folder and UserDefaults copies (`fp.policy` among
 them: a launch with `-fpPolicyFile` rewrites it) are kept before the first launch

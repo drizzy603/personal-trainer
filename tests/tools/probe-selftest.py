@@ -754,7 +754,8 @@ function kept(k) { return ['kt_apikey', 'kt_last_open', 'kt_wch_log', 'kt_last_a
 """
 
 # The prepare pattern (native-chat.py's scen_prepare): what the container holds, kept to put back; a key and a programme
-# when there are none; the native chat's device switch on. kt_last_open (the visit stamp), kt_wch_log (the watch bridge's
+# when there are none; the native chat's device switch on; a workout left under way put away by the page's own way, its
+# draft among the kept values (it stands in a bar of its own over the tab bar, on every tab). kt_last_open (the visit stamp), kt_wch_log (the watch bridge's
 # breadcrumbs: every boot adds one), the two stamps of the page's own daily backup (written at any paint of a day that has
 # none yet, so also right after a put-back) and the native copy's own kt__store keys are the app's to move (spec 128 leaves
 # the first two out too, shellscen's e_progress.py all of them); the key is never read out, only whether it is the probe's.
@@ -762,6 +763,8 @@ SNAP_JS = U16 + r"""
 var o = {}, keys = [];
 for (var i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i));
 keys.forEach(function (k) { if (kept(k)) o[u16(k)] = u16(localStorage.getItem(k)); });
+var workout = typeof _runnerInProgress === 'function' && _runnerInProgress();
+if (workout) _runnerDraftGone();
 var key = localStorage.getItem('kt_apikey');
 var keyKind = key === null ? 'none' : (key === args.probeKey ? 'probe' : 'other');
 if (key === null) localStorage.setItem('kt_apikey', args.probeKey);
@@ -770,7 +773,7 @@ if (!getCustomRoutine()) { setCustomRoutine(buildStarterRoutine({goal: 'muscle',
 var nativeOff = localStorage.getItem('kt_native_off') !== null;
 localStorage.removeItem('kt_native_off');
 render();
-return { snap: o, keyKind: keyKind, programme: programme, nativeOff: nativeOff, values: Object.keys(o).length,
+return { snap: o, keyKind: keyKind, programme: programme, nativeOff: nativeOff, workout: workout, values: Object.keys(o).length,
   build: (typeof APP_BUILD !== 'undefined') ? APP_BUILD : null, theme: localStorage.getItem('kt_theme') };
 """
 
@@ -932,9 +935,10 @@ def scen_prepare(c):
     c.snap, c.key_kind = r.get('snap'), r.get('keyKind')
     c.check(s, 'what the container holds is kept to put back (%s values; the key\'s never read)' % r.get('values'),
             isinstance(c.snap, dict) and c.key_kind in ('none', 'probe', 'other'), {k: r.get(k) for k in ('values', 'keyKind', 'error')})
-    c.rep.fact(s, 'page %s, room %s; key %s%s; %s; the native chat\'s device switch %s' % (
+    c.rep.fact(s, 'page %s, room %s; key %s%s; %s; the native chat\'s device switch %s%s' % (
         r.get('build'), r.get('theme'), c.key_kind, ' (the probe\'s added)' if c.key_kind == 'none' else '',
-        'a starter programme added' if r.get('programme') else 'its own programme', 'turned on' if r.get('nativeOff') else 'on'))
+        'a starter programme added' if r.get('programme') else 'its own programme', 'turned on' if r.get('nativeOff') else 'on',
+        '; a workout left under way put away until the end' if r.get('workout') else ''))
     e = ev.state('prepared')
     if tab_root_up(e):
         return True
@@ -3082,14 +3086,17 @@ def self_test():
         js = '''var o = JSON.parse(require('fs').readFileSync(0, 'utf8')), m = new Map(Object.entries(o.store)), out = {}, snap = null;
 var localStorage = { get length() { return m.size; }, key: function (i) { return Array.from(m.keys())[i]; }, getItem: function (k) { return m.has(k) ? m.get(k) : null; }, setItem: function (k, v) { m.set(k, String(v)); }, removeItem: function (k) { m.delete(k); } };
 function getCustomRoutine() { return {}; } function render() {}
+var gone = [];   // what the store held each time the page put a workout away
+function _runnerInProgress() { return m.has('kt_runner_draft'); }
+function _runnerDraftGone() { m.delete('kt_runner_draft'); gone.push(Array.from(m.keys()).filter(function (k) { return k !== 'kt_apikey'; })); }
 (async function () {
   for (var s of o.steps) {
     if (s[0] === 'write') { Object.keys(s[1]).forEach(function (k) { m.set(k, s[1][k]); }); continue; }
     var a = Object.assign({ probeKey: o.key, snap: snap }, s[2]);
-    out[s[0]] = await (new (Object.getPrototypeOf(async function () {}).constructor)('args', 'localStorage', 'getCustomRoutine', 'render', s[1]))(a, localStorage, getCustomRoutine, render);
+    out[s[0]] = await (new (Object.getPrototypeOf(async function () {}).constructor)('args', 'localStorage', 'getCustomRoutine', 'render', '_runnerInProgress', '_runnerDraftGone', s[1]))(a, localStorage, getCustomRoutine, render, _runnerInProgress, _runnerDraftGone);
     if (s[0] === 'snap') snap = out.snap.snap;
   }
-  console.log(JSON.stringify({ out: out, now: Array.from(m.keys()).sort(), monday: m.get('kt_week_monday') }));
+  console.log(JSON.stringify({ out: out, now: Array.from(m.keys()).sort(), monday: m.get('kt_week_monday'), gone: gone }));
 })();'''
         r = subprocess.run(['node', '-e', js], input=json.dumps({'store': store, 'steps': steps, 'key': PROBE_KEY}), capture_output=True, text=True)
         try:
@@ -3100,6 +3107,18 @@ function getCustomRoutine() { return {}; } function render() {}
         case('what a run wrote is put back, and the page\'s own stamps (its visit, its log, its last backup) are no leftover',
              same.get('diff') == [] and same.get('compared') == 2 and same.get('key') == 'none' and got.get('monday') == '2026-12-28', got)
         case('a value that is not back and one that was added are named', left.get('diff') == ['kt_note', 'kt_runs (added)'], got)
+        # A workout the run before left under way (29 Dec 2026: the shell's last drill leaves one, and native-chat's combos,
+        # which hold the bar at its own 83, met it 139 high forty times, the workout's small bar over it on every tab).
+        store = {'kt_week_monday': '2026-12-28', 'kt_runner_draft': '{"session":"Push"}'}
+        steps = [['snap', SNAP_JS, {}], ['write', {'kt_note': 'x'}], ['put', RESTORE_JS, {'keyKind': 'none'}], ['same', SAME_JS, {}]]
+        r = subprocess.run(['node', '-e', js], input=json.dumps({'store': store, 'steps': steps, 'key': PROBE_KEY}), capture_output=True, text=True)
+        try:
+            got = json.loads(r.stdout)
+        except ValueError:
+            got = {'out': {}, 'error': r.stderr[-300:]}
+        snap, same = (got['out'].get(k) or {} for k in ('snap', 'same'))
+        case('a workout left under way is put away for the run, by the page\'s own way, and is back at the end',
+             snap.get('workout') is True and got.get('gone') == [['kt_week_monday']] and same.get('diff') == [] and same.get('compared') == 2, got)
     if bad:
         print('probe-selftest self-test: %d of %d cases wrong' % (len(bad), n[0]))
         return 1

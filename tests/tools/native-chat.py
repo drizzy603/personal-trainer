@@ -713,10 +713,11 @@ def scen_prepare(c):
     c.snap, c.key_kind = r.get('snap'), r.get('keyKind')
     c.check(s, 'what the container holds is kept to put back (%s values; the key\'s never read)' % r.get('values'),
             isinstance(c.snap, dict) and c.key_kind in ('none', 'probe', 'other'), {k: r.get(k) for k in ('values', 'keyKind', 'error')} | {'timedOut': ev.timedOut})
-    c.rep.fact(s, 'page %s, room %s, unit %s, %s messages in the chat; key %s%s; %s; the native chat\'s device switch %s' % (
+    c.rep.fact(s, 'page %s, room %s, unit %s, %s messages in the chat; key %s%s; %s; the native chat\'s device switch %s%s' % (
         r.get('build'), r.get('theme'), more.get('unit'), more.get('msgs'), c.key_kind,
         ' (the probe\'s added: the chat needs one)' if c.key_kind == 'none' else '',
-        'a starter programme added' if r.get('programme') else 'its own programme', 'turned on' if r.get('nativeOff') else 'on'))
+        'a starter programme added' if r.get('programme') else 'its own programme', 'turned on' if r.get('nativeOff') else 'on',
+        '; a workout left under way put away until the end' if r.get('workout') else ''))
     e = ev.state('prepared')
     c.check(s, 'the native composer starts empty', store(e).get('draft') == '', store(e).get('draft'))
     if c.tabs and not (root(e).get('kind') == 'tabs' and root(e).get('fellBack') is None):
