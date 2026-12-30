@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-26"/>
+<meta name="build" content="20261229-27"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -12448,8 +12448,13 @@ function _exFind(q, list, instead){
     return {e:own, i:i, n:near[own.name]||0, r:r===1 && e.name===means ? 0 : r};
   }).filter(function(x){ return x.r<7; }).sort(function(a, b){ return a.r-b.r || b.n-a.n || a.i-b.i; }).map(function(x){ return x.e; });
 }
-// Two names of one exercise ("face pull", "Face Pulls"); one that says more ("Paused Bench Press") is another.
-function _exSame(a, b){ var e=_exLibSame(a); return String(a).toLowerCase()===String(b).toLowerCase() || (!!e && e===_exLibSame(b)); }
+// Two spellings of one name ("face pull", "Face Pulls", "RDL"): the same words in any order, with all that stands in a bracket. Never by the
+// library, which knows a lift by names of other gear and without its "(Top Set)": where the Coach writes a day anew, a dumbbell Romanian deadlift is
+// not the one with the bar, nor straight sets the back-offs. Letters _libKey does not know (it reads none of a name in Cyrillic) must be the same too.
+function _exSame(a, b){
+  var x=String(a).toLowerCase(), y=String(b).toLowerCase(), rest=function(n){ return n.replace(/[\x00-\x7f\u2010-\u2019]/g, ''); };
+  return x===y || (rest(x)===rest(y) && _libWords(_libAll(x))===_libWords(_libAll(y)));
+}
 // What stands on a day, by the names it has there and by the library's.
 function _exHave(names){ var o={}; names.forEach(function(n){ var e=_exLibSame(n); o[n]=1; if(e) o[e.name]=1; }); return o; }
 // Another one for a day: the library's of the day's group (its lifts say which, else its slot), none it has under any name,
@@ -22165,8 +22170,18 @@ function _executeCoachToolRaw(name,input){
           // call asks for below (they were ignored while the chat reported them); a new one is built
           // from them. Either way it is the programme's version, not an owner's add.
           var outN=null; ((cr.weeks[cE].recOut||{})[keyE]||[]).forEach(function(e){ if(!outN && e && e.row && String(e.row.name).toLowerCase()===exN.toLowerCase()) outN=e.row.name; });
+          var had=cr.weeks.map(function(w){ return !!_progRow(w, keyE, outN); });   // the later weeks that have it already
           var a=_progAdd(cr, keyE, {name:outN||exN, sets:parseInt(input.sets)||3, reps:_tgtNum(outN||exN, input.reps)||(_heldLift(outN||exN)?30:10), rpe:parseInt(input.rpe)||8, weight:(wLbE!=null?wLbE:_knownLoadLb(exN, cr, cE))}, cE, input.after||null, {firstIsMain:false, onlyThisWeek:o.onlyThisWeek, workScale:wLbE==null});
           if(a===-1){ whyE=exN+' is already on '+_dayLabel(slotE); return false; }
+          // One that was off in two rows is the one he says now, sets and all: both had come back, and his answer named one.
+          if(outN && input.sets!=null) cr.weeks.forEach(function(w, j){
+            if(j<cE || (o.onlyThisWeek && j>cE) || had[j]) return;
+            var all=_progRanked(w, keyE, outN), top=all[0];
+            all.slice(1).forEach(function(r){
+              if(r.rec && r.rec.isMain && top.rec!==null){ _markRec(top); top.rec.isMain=true; }   // his main lift, while the owner has made another one main
+              _progDrop(w, keyE, w[keyE].indexOf(r), {coach:true, mainTo:outN});
+            });
+          });
           n+=a; built=!outN; row=_progRow(cr.weeks[cE], keyE, outN||exN);
         }
         if(!row){ whyE=exN+' is not on '+_dayLabel(slotE)+' in week '+fw; return false; }
