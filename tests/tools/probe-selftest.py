@@ -1412,7 +1412,7 @@ def scen_programme(c):
             and waits[-1:] and waits[-1].get('error') == 'no sheet is up', waits)
     c.check(s, 'another week pressed counts, the same one again does not; an id that nothing has names what could be pressed; nothing on a sheet can be pressed with none up',
             w.get('week') == 2 and w.get('now') == p.get('now') and [x.get('counted') for x in presses[1:3]] == [True, False] and presses[3:4] and presses[3].get('ok') is False
-            and all(t in str(presses[3].get('error')) for t in p.get('taps') or ['?']) and presses[4:5] and presses[4].get('error') == 'no sheet is up', presses[1:5])
+            and all(t in str(presses[3].get('error')) for t in w.get('taps') or ['?']) and presses[4:5] and presses[4].get('error') == 'no sheet is up', presses[1:5])
     c.check(s, 'an exercise pressed: its sheet up over the page; the page under it takes no press; a stepper counts and the state says that something was typed',
             presses[5:6] and presses[5].get('counted') is True and (sh.get('top'), sh.get('sheet'), sh.get('lift')) == ('lift', 'up', 'open') and presses[6:7] and presses[6].get('error') == 'a sheet is over it'
             and (ev.all('programme.step') + [{}])[1].get('counted') is True and ty.get('lift') == 'typed', {'presses': presses[5:7], 'sheet': short(sh, ('top', 'sheet', 'lift')), 'typed': ty.get('lift')})
