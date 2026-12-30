@@ -78,12 +78,18 @@ serial('B: an empty day filled, and a name the library does not have', () => usi
   await one(p, 'build:3/Arms', J(['Close Grip Bench Press', 'Barbell Curl', 'Hammer Curl']), null, '3 exercises on Arms from week 3 on', async () => eq(await has(p, 'Arms', 2, 3), ['2: ', '3: Close Grip Bench Press* 0x4x6, Barbell Curl 50x3x10, Hammer Curl 0x3x10'], 'with the sets and reps of that week, at weights known')); const own = () => p.evaluate(() => getCustomExercises().map((e) => e.name + ', ' + e.cat));
   eq(await own(), [], 'all of them known'); await one(p, 'add:3/Pull', 'Sandbag Heave', null, 'Sandbag Heave added to Pull from week 3 on', async () => eq(await own(), ['Sandbag Heave, Pull'], 'an exercise of their own')); await press(p, 'add:3/Pull', 'Sandbag Heave'); await press(p, 'add:3/Pull', 'dumbbell lateral raise'); eq(await own(), ['Sandbag Heave, Pull'], 'a name the library knows in other words makes none');
   await press(p, 'save:3/Push/Overhead Press', null, { swap: 'Stone Press' }); eq([await own(), await names(p, 'Push', 3)], [['Sandbag Heave, Pull', 'Stone Press, Push'], 'Bench Press, Stone Press, Cable Fly, Triceps Pushdown'], 'nor does a swap need the library');
+  const LONG = 'x'.repeat(80); await one(p, 'add:3/Pull', LONG, null, LONG + ' added to Pull from week 3 on'); await one(p, 'build:3/Arms', J([LONG]), null, '1 exercise on Arms from week 3 on'); eq((await press(p, 'build:3/Arms', J(['Barbell Curl', LONG + 'x']))).error, 'bad-args', 'eighty letters are the most, among others too');
 }));
 
 // What the readers of 29 Dec 2026 found pressed and not done, or done and not said.
 serial('B: the coach\u2019s main lift comes back over one the owner added', () => using({ seed: seed() }, async (app, p) => {
-  await press(p, 'add:3/Push', 'Dips'); await press(p, 'main:3/Push/Dips'); eq((await has(p, 'Push', 3))[0].match(/[A-Z][a-z A-Z]+\*/g), ['Dips*'], 'Dips is the main lift');
+  await press(p, 'add:3/Push', 'Dips'); await press(p, 'main:3/Push/Dips'); eq((await has(p, 'Push', 3))[0].match(/[A-Z][a-z A-Z]+\*/g), ['Dips*'], 'Dips is the main lift'); eq((await press(p, 'coach:3/Push/Cable Fly')).error, 'stale', 'on another row there is nothing of the coach\u2019s to take');
   await one(p, 'coach:3/Push/Dips', null, null, 'Bench Press is the main lift again from week 3 on', async () => eq([(await has(p, 'Push', 3))[0].match(/[A-Z][a-z A-Z]+\*/g), await names(p, 'Push', 3)], [['Bench Press*'], 'Bench Press, Overhead Press, Cable Fly, Triceps Pushdown, Dips'], 'and Dips stays'));
+}));
+
+serial('B: a starter plan\u2019s own numbers are the plan\u2019s, not a coach\u2019s', () => using({ seed: seed() }, async (app, p) => {
+  await p.evaluate(() => { const cr = getCustomRoutine(); cr.starter = true; setCustomRoutine(cr); }); await press(p, 'save:3/Push/Overhead Press', null, { load: '100' });
+  await one(p, 'coach:3/Push/Overhead Press', null, null, 'Overhead Press is as the plan had it from week 3 on', async () => eq((await has(p, 'Push', 3))[0].split(', ')[1], 'Overhead Press 95x3x10', 'its 95 lb'));
 }));
 
 const TWO = (o) => seed({ edit: (r) => { r.startedAt = 0; r.weekPlan = ['Push', 'Pull', 'Rest', 'Push', 'Rest', 'Arms', 'Rest']; r.weeks.forEach((w, i) => { delete w.weekPlan; w.pull = [lift('Barbell Curl', 3, 10, 50), lift('Barbell Row', 1, 5, 200, { isMain: true }), lift('Barbell Row', 3, 8, o ? 0 : 160), lift('Face Pull', 3, 12, 40)]; w.arms = []; w.legs = []; w.bName = light(i + 1) ? 'Deload' : 'BASE'; }); } });
@@ -111,7 +117,7 @@ serial('B: a weight and a swap leave the superset its second row is in; other se
   const pull = (w) => p.evaluate((w) => getCustomRoutine().weeks[w - 1].pull.map((r) => r.name + (r.ss ? '+' : '') + ' ' + [].concat(r.weights || r.weight).join('/') + ' x ' + r.sets).join(', '), w), WAS = 'Barbell Curl 50 x 3, Barbell Row 200 x 1, Barbell Row+ 160 x 3, Face Pull 40 x 3'; eq(await pull(3), WAS, 'the lighter sets go with the face pulls');
   await one(p, 'save:3/Pull/Barbell Row', null, { load: '210', climb: 'hold' }, 'Barbell Row: 4 sets: 5, 8, 8, 8 at 210 to 167.5 lb from week 3 on', async () => eq([await pull(3), await pull(9)], ['Barbell Curl 50 x 3, Barbell Row 210 x 1, Barbell Row+ 167.5 x 3, Face Pull 40 x 3', 'Barbell Curl 50 x 3, Barbell Row 210 x 1, Barbell Row+ 167.5 x 3, Face Pull 40 x 3'], 'both by the same share'));
   await one(p, 'save:3/Pull/Barbell Row', null, { swap: 'Chest Supported Row' }, 'Chest Supported Row instead of Barbell Row from week 3 on, with 4 sets: 5, 8, 8, 8 at a weight you choose as you train', async () => eq(await pull(3), 'Barbell Curl 50 x 3, Chest Supported Row 0 x 1, Chest Supported Row+ 0 x 3, Face Pull 40 x 3', 'each in its place'));
-  await press(p, 'save:3/Pull/Barbell Row', null, { sets: '5' }); eq(await pull(3), 'Barbell Curl 50 x 3, Barbell Row 200/160/160/160/160 x 5, Face Pull 40 x 3', 'the five sets the sheet spoke of');
+  await press(p, 'save:3/Pull/Barbell Row', null, { sets: '5' }); eq(await pull(3), 'Barbell Curl 50 x 3, Barbell Row 200/160/160/160/160 x 5, Face Pull 40 x 3', 'the five sets the sheet spoke of'); eq(await pull(9), await pull(3), 'and in the weeks after it');
 }));
 serial('B: one with a weight and one without cannot be one: it is said, and nothing is done to half of it', () => using({ seed: TWO(true) }, async (app, p) => {
   const was = await raw(p), WHY = 'Barbell Row stands twice on Pull, once with a weight and once without. Ask the Coach to make it one.', got = []; for (const a of [['off:3/Pull/Barbell Row'], ['save:3/Pull/Barbell Row', null, { load: '205' }], ['main:3/Pull/Barbell Row'], ['place:3/Pull/Face Pull', '0'], ['place:3/Pull/Barbell Row', '0']]) got.push((await press(p, ...a)).text);

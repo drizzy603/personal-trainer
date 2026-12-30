@@ -94,6 +94,24 @@ serial('A: an empty day, a workout under way, a starter plan, a second round, no
     [ROUND, undefined, Object.assign({}, ROUND, { sub: 'Round 2 starts ' + on }), { title: 'Ask the Coach to build it', tap: { open: 'coach:Arms' } }], 'the next round, and the Coach only with a key');
 }));
 
+// What no case said until every rule of these readers was broken in turn (30 Dec 2026).
+const fresh = (p) => p.evaluate(() => { window.__was = window.__was || localStorage.getItem('kt_routine'); lsSet('kt_routine', JSON.parse(window.__was)); _lsCache = {}; });
+serial('A: two empty days, a week that does not name its own, an emptied day on no weekday, the next one to come', () => using({ seed: seed() }, async (app, p) => {
+  await fresh(p); const front = (week) => p.evaluate((w) => { getCustomRoutine().weekPlan = w; return [0, 1, 2, 3, 4, 5, 6].map((i) => _pgFront(_pgSlots(getCustomRoutine()), i)); }, week);
+  eq(await p.evaluate(() => { getCustomRoutine().weekPlan = ['Push', 'Pull', 'Run', 'Push', 'Rest', 'Arms', 'Legs']; const e = _pgPlan().empty; return Object.keys(e).map((k) => e[k].say + ' ' + e[k].rows.length); }), ['Nothing on Arms yet. 5', 'Nothing on Legs yet. 5'], 'each has what it could start with'); await fresh(p);
+  eq(await p.evaluate(() => { getCustomRoutine().weeks.forEach((w) => ['legs', 'legs2', 'arms'].forEach((k) => delete w[k])); return _pgPlan().weeks[2].days.map((d) => d.name + ' ' + d.rows.length); }), ['Push 4', 'Pull 4', 'Arms 0'], 'a week without the keys of its empty days'); await fresh(p);
+  eq(await p.evaluate(() => _pgPlan({ Arms: '  Wrist Curl \n \n' + 'x'.repeat(90) }).empty.Arms.rows.slice(5).map((r) => r.title)), ['Wrist Curl', 'x'.repeat(80)], 'a name found for it, as a row holds it');
+  eq(await p.evaluate(() => { const cr = getCustomRoutine(); cr.weeks.forEach((w) => { w.legs = [{ name: 'Squat', sets: 3, reps: 5, weight: 200, rpe: 8 }]; }); setCustomRoutine(cr); _commitRoutine((c) => _progRemove(c, 'legs', 'Squat', 0), { scope: 'test' }); const d = _pgPlan().weeks[2].days[3]; return d && [d.name, d.when, d.rows.length, d.foot[0].say]; }), ['Legs', 'Whenever you like', 0, 'Squat was taken off by you.'], 'there is something to put back, so the day stays'); await fresh(p);
+  eq([await front(['Push', 'Rest', 'Rest', 'Rest', 'Rest', 'Pull', 'Rest']), await front(['Push', 'Rest', 'Rest', 'Rest', 'Rest', 'Rest', 'Pull'])], [['Push', 'Pull', 'Pull', 'Pull', 'Pull', 'Pull', 'Push'], ['Push', 'Pull', 'Pull', 'Pull', 'Pull', 'Pull', 'Pull']], 'however many days off it is');
+}));
+serial('A: a row\u2019s weight as a number, one with none yet, the coach\u2019s day with nothing of the coach\u2019s on it, no programme at all', () => using({ seed: seed() }, async (app, p) => {
+  await fresh(p); eq((await all(p)).weeks[2].days.map((d) => d.rows.map((r) => r.n)), [[185, 95, 30, 50], [135, 50, undefined, undefined], []], 'the numbers');
+  eq(await p.evaluate(() => { getCustomRoutine().weeks.forEach((w, i) => { if (i > 7) w.pull[3].weight = 10; }); const t = _pgPlan(); return [t.weeks[2].days[1].rows[3], t.weeks[8].days[1].rows[3]].map((r) => [r.num || r.word, r.sub]); }), [['Body weight', undefined], ['+10', undefined]], 'the body alone now and 10 lb more from week 9 on: it is not said to be on its way there'); await fresh(p);
+  eq(await p.evaluate(() => { getCustomRoutine().weeks[5].pull[0].weight = 0; return _pgPlan().heavy.Pull; }), [1, 1, 1, null, 1, 1, 1, null, 1, 1, 1, null], 'one week without a weight on one of them makes no jump'); await fresh(p);
+  eq(await p.evaluate(() => { const go = (f) => _commitRoutine(f, { scope: 'test' }); ['Barbell Row', 'Barbell Curl', 'Plank', 'Pull Up'].forEach((n) => go((cr) => _progRemove(cr, 'pull', n, 2))); go((cr) => _progAdd(cr, 'pull', { name: 'Face Pull', sets: 3, reps: 12, rpe: 8, weight: 40 }, 2)); const d = _pgPlan().weeks[2].days[1]; return [d.rows.map((r) => r.title), d.foot.map((f) => f.word)]; }), [['Face Pull'], ['Put it back', 'Put it back', 'Put it back', 'Put it back', 'Back to the coach\u2019s Pull']], 'all of the coach\u2019s off, one of one\u2019s own on it: there is a coach\u2019s day to go back to');
+  eq(await p.evaluate(() => { localStorage.removeItem('kt_routine'); _lsCache = {}; return [_pgPlan(), _pgLift('3/Push/Bench Press'), _pgChoose('add:3/Push')]; }), [null, null, null], 'no programme');
+}));
+
 const read = (p, key, f) => p.evaluate(([k, f]) => _pgLift(k, f), [key, f || null]);
 serial('B: one exercise: what can be typed, and what is asked only when it matters', () => using({ seed: seed() }, async (app, p) => {
   let o = await read(p, '3/Push/Bench Press');
@@ -195,6 +213,22 @@ serial('B: the picture of its weeks in a plan of another shape', () => using({ s
   await p.evaluate(() => getCustomRoutine().weeks.forEach((w) => { w.bName = 'BASE'; })); eq((await c('3/Push/Cable Fly'))[1], undefined, 'and none');
 }));
 
+serial('B: nothing is asked that has one answer: a last week that is no lighter one, reps all weeks share, sets that differ in a week gone by', () => using({ seed: seed() }, async (app, p) => {
+  await fresh(p); await p.evaluate(() => { getCustomRoutine().weeks[11].bName = 'Strength block'; });
+  eq([await read(p, '12/Push/Bench Press', { load: '140' }), await read(p, '12/Push/Bench Press', { swap: 'Arnold Press' })].map((o) => [o.asks, o.say]), [[undefined, '140 lb in week 12, the last one.'], [undefined, 'Arnold Press instead of Bench Press in week 12, the last one, with 2 sets of 4 at 35 lb.']], 'no week comes after it'); await fresh(p);
+  const LONG = 'for: For how long (From week 3 on, Only week 3)'; eq(asked(await read(p, '3/Push/Overhead Press', { count: '8' })), [LONG], 'every week to come has 10 reps');
+  await p.evaluate(() => { const l = getCustomRoutine().weeks[0].push; l[0].sets = 3; l[1].reps = 12; }); eq([asked(await read(p, '3/Push/Bench Press', { sets: '5' })), asked(await read(p, '3/Push/Overhead Press', { count: '8' }))], [[LONG], [LONG]], 'week 1 had others, and is over'); await fresh(p);
+  await p.evaluate(() => { getCustomRoutine().weeks[5].pull[2].reps = 60; }); eq(asked(await read(p, '3/Pull/Plank', { count: '50' })), [LONG, 'same: Which weeks get 3 sets of 50 s (Those with 45 seconds, All but lighter weeks)'], 'week 6 is held longer: that is a question, in seconds');
+}));
+serial('B: the most one can type, to the last figure; reps nobody can type stay; a swap at a weight the plates make another; whose the lift was', () => using({ seed: seed() }, async (app, p) => {
+  await fresh(p); const may = async (key, f) => { const o = await read(p, key, f); return o.bad ? o.bad.text : !!o.can; }, B = '3/Push/Bench Press', P = '3/Pull/Plank', HOLD = 'Say how many seconds to hold it.';
+  eq([await may(B, { sets: '20' }), await may(B, { sets: '21' }), await may(B, { load: '5000' }), await may(B, { load: '5001' }), await may(B, { count: '200' }), await may(B, { count: '201' })], [true, 'From 1 to 20 sets.', true, 'Up to 5,000 lb.', true, 'Say how many reps, 200 at most.'], 'a lift'); eq([await may(P, { count: '3600' }), await may(P, { count: '3601' }), await may(P, { count: '0' })], [true, HOLD, HOLD], 'a hold, an hour at most');
+  await p.evaluate(() => { setUnitW('kg'); }); eq([await may(B, { load: '2250' }), await may(B, { load: '2251' })], [true, 'Up to 2,250 kg.'], 'in kilos'); await p.evaluate(() => { setUnitW('lb'); });
+  await p.evaluate(() => { getCustomRoutine().weeks[2].push[2].reps = '12-15'; }); let o = await read(p, '3/Push/Cable Fly', { count: '9' }); eq([o.count.text, o.count.fixed, o.say, o.can], ['12 to 15', true, undefined, undefined], 'reps that are the coach\u2019s'); await fresh(p);
+  eq((await read(p, '3/Push/Overhead Press', { swap: 'Arnold Press', load: '96' })).say, 'Arnold Press instead of Overhead Press from week 3 on, with 3 sets of 10 at 95 lb (rounded).', 'typed as 96');
+  await p.evaluate(() => _pgDo('save:3/Push/Overhead Press', '', { swap: 'Arnold Press' })); eq((await read(p, '3/Push/Arnold Press')).coach.text, 'The coach had Overhead Press, 3 sets of 10, 95 lb.', 'in another one\u2019s place: the coach\u2019s has its name');
+}));
+
 const choose = (p, key, text) => p.evaluate(([k, t]) => _pgChoose(k, t), [key, text || '']);
 serial('C: another exercise: what fits and what was done, else what is found', () => using({ seed: seed() }, async (app, p) => {
   let o = await choose(p, 'swap:3/Push/Overhead Press'); eq([o.title, o.by.join(' '), o.lists.map((l) => l.title)], ['Instead of Overhead Press', 'Chest Back Shoulders Legs Arms Core', ['Works the same muscles', 'You have done']], 'instead of one');
@@ -209,4 +243,11 @@ serial('C: another exercise: what fits and what was done, else what is found', (
   o = await choose(p, 'add:3/Push', 'overhead press barbell'); eq([o.make, o.lists[0].rows[0].title, o.lists[0].rows[0].off], [undefined, 'Overhead Press', 'On this day'], 'nor what is on the day already');
   eq((await choose(p, 'swap:3/Push/Cable Fly')).lists[0].rows.filter((r) => !/ \([a-z0-9]/.test(r.sub || '')).map((r) => r.title), [], 'every row says what it takes');
   eq([await choose(p, 'swap:3/Push'), await choose(p, 'add:3/Push/Bench Press'), await choose(p, 'add:2/Push'), await choose(p, 'swap:3/Push/Nothing'), await choose(p, 'x')], [null, null, null, null, null], 'what cannot be asked');
+}));
+serial('C: what was done, that of the same muscles first; forty at most; what each one is for', () => using({ seed: seed() }, async (app, p) => {
+  // yesterday two for the legs, the day before four for the chest; two of those stand in the list over it already
+  await p.evaluate(() => { const s = getSessions()[0], of = (d, n) => Object.assign({}, s, { id: s.id - d * 864e5, date: addDays(s.date, -d), exercises: n.map((x) => ({ name: x, sets: 1, reps: [8], weightLog: [50] })) }); lsSet('kt_sessions', [of(0, ['Leg Press', 'Seated Leg Curl']), of(1, ['Cable Crossover', 'Pec Deck', 'Dips', 'Push Up'])]); });
+  const o = await choose(p, 'swap:3/Push/Bench Press'); eq([o.lists[1].title, o.lists[1].rows.map((r) => r.title)], ['You have done', ['Cable Crossover', 'Pec Deck', 'Leg Press', 'Seated Leg Curl']], 'the chest before the legs, though the legs are nearer in time');
+  eq((await choose(p, 'add:3/Pull', 'Legs')).lists[0].rows.length, 40, 'a hundred are for the legs');
+  eq(await p.evaluate(() => ['Lateral Raise', 'Overhead Press', 'Arnold Press', 'Face Pull', 'Bench Press'].map((n) => _pgAbout(_exLibEntry(n)))), ['Side shoulders (dumbbells)', 'Shoulders, triceps (barbell or dumbbells)', 'Shoulders (dumbbells)', 'Rear shoulders, upper back (cable machine, rope)', 'Chest, front shoulders (barbell, bench)'], 'the part of the shoulders it is for, where it is for one');
 }));
