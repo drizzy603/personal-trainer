@@ -91,24 +91,24 @@ serial('C: which lift: what the day has in the programme, what was done, what is
   await p.evaluate(() => { localStorage.removeItem('kt_routine'); _lsCache = {}; }); o = await choose(p, ''); eq([o.title, o.lists], ['Add to this workout', []], 'no programme: the workout is still there');
 }));
 
-serial('D: two hundred presses at random leave what a simple list of sets would', () => using({ native: true, seed: seed() }, async (app, p) => {
+for (const kg of [false, true]) serial('D: two hundred presses at random leave what a simple list of sets would' + (kg ? ', in kilos' : ''), () => using({ native: true, seed: seed(kg ? { kt_unit_w: 'kg' } : {}) }, async (app, p) => {
   const seedNo = Number(process.env.FP170_SEED) || (Date.now() % 1e6);
-  const out = await p.evaluate(([key, seedNo]) => {
+  const out = await p.evaluate(([key, seedNo, kg]) => {
     let x = seedNo; const R = (n) => { x = (x * 1103515245 + 12345) & 0x7fffffff; return (x >> 8) % n; }, bad = [];
     const at = () => _pgLogOf(key), M = at().to.map((l) => ({ name: l.name, tie: 0, sets: l.sets.map((s) => [s[0], s[1], s[2]]) })); M[1].tie = M[2].tie = 1;
     const NEW = ['Dips', 'Face Pull', 'Leg Press', 'Hammer Curl', 'Goblet Squat', 'Arnold Press'];
     for (let n = 0; n < 200 && !bad.length; n++) {
       const i = R(M.length), l = M[i], k = R(l.sets.length + 1), what = ['set', 'set', 'less', 'set', 'lift', 'name', 'out'][R(7)], a = { i, set: k }; let ok = true;
-      if (what === 'set') { const y = l.sets[k] || l.sets[l.sets.length - 1].slice(); if (l.sets.length >= 20 && k === l.sets.length) ok = false; else { const z = y.slice(); if (R(2)) { z[1] = R(80) * 2.5; a.load = String(z[1]); } if (R(2)) { z[0] = 1 + R(20); a.count = String(z[0]); } if (l.name !== 'Plank' && R(2)) { z[2] = 6 + R(5); a.effort = String(z[2]); } l.sets[k] = z; } }
+      if (what === 'set') { const y = l.sets[k] || l.sets[l.sets.length - 1].slice(); if (l.sets.length >= 20 && k === l.sets.length) ok = false; else { const z = y.slice(); if (R(2)) { const y = R(80) * (kg ? 1.25 : 2.5); z[1] = wStore(y); a.load = String(y); } if (R(2)) { z[0] = 1 + R(20); a.count = String(z[0]); } if (l.name !== 'Plank' && R(2)) { z[2] = 6 + R(5); a.effort = String(z[2]); } l.sets[k] = z; } }
       else if (what === 'out') { if (M.length === 1) ok = false; else { if (l.tie) M.forEach((m) => { m.tie = 0; }); M.splice(i, 1); } }
       else if (what === 'less') { if (k >= l.sets.length || (M.length === 1 && l.sets.length === 1)) ok = false; else { l.sets.splice(k, 1); if (!l.sets.length) { if (l.tie) M.forEach((m) => { m.tie = 0; }); M.splice(i, 1); } } }
-      else { a.name = NEW[R(NEW.length)]; if (M.some((m) => m !== (what === 'name' ? l : 0) && m.name === a.name)) ok = false; else if (what === 'name') l.name = a.name; else { a.load = '20'; a.count = '9'; M.push({ name: a.name, tie: 0, sets: [[9, 20, undefined]] }); } }
+      else { a.name = NEW[R(NEW.length)]; if (M.some((m) => m !== (what === 'name' ? l : 0) && m.name === a.name)) ok = false; else if (what === 'name') l.name = a.name; else { a.load = '20'; a.count = '9'; M.push({ name: a.name, tie: 0, sets: [[9, wStore(20), undefined]] }); } }
       const o = _pgLogTo(key, what, a); if (!!o.to !== ok) { bad.push([n, what, a, o.error || 'taken']); break; }
       if (o.to) { const s = at().s; _sessFix(s.id, o.to, s.date); }
       const S = at(), got = S.to.map((l, i) => ({ name: l.name, tie: (S.s.supersets || []).some((t) => t === i || t === i - 1) ? 1 : 0, sets: l.sets.map((s) => [s[0], s[1], s[2] || undefined]) })), want = M.map((l) => ({ name: l.name, tie: l.tie, sets: l.sets.map((s) => [s[0], s[1], s[2] || undefined]) }));
       if (JSON.stringify(got) !== JSON.stringify(want)) bad.push([n, what, a, got, want]);
     }
     return bad;
-  }, [KEY(), seedNo]);
+  }, [KEY(), seedNo, kg]);
   assert(!out.length, 'seed ' + seedNo + ': ' + J(out).slice(0, 900));
 }));
