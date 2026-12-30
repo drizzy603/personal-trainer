@@ -31,7 +31,8 @@ SIGTERM).
 Scenarios, in this order (prepare and restore always run; --only picks among the others):
   prepare  what the container holds, kept to put back at the end (every localStorage value but the key's, which is never
            read: only whether there is one, and whether it is the probe's); the probe's key when there is none, a
-           starter programme when there is none, the native chat's device switch on, the native composer empty; then
+           starter programme when there is none, one that only begins next Monday begun this week until the end (no day
+           of this week is in it), the native chat's device switch on, the native composer empty; then
            the root the run's launches build
   smoke    a -fpSmoke launch logs "fp: ping ok v1" (that launch's process); the link negotiated the root's pieces (the
            chat alone on the classic root; the chat, the Coach tab, the tab bar and from build 65 the native Settings on
@@ -717,7 +718,8 @@ def scen_prepare(c):
         r.get('build'), r.get('theme'), more.get('unit'), more.get('msgs'), c.key_kind,
         ' (the probe\'s added: the chat needs one)' if c.key_kind == 'none' else '',
         'a starter programme added' if r.get('programme') else 'its own programme', 'turned on' if r.get('nativeOff') else 'on',
-        '; a workout left under way put away until the end' if r.get('workout') else ''))
+        ('; a workout left under way put away until the end' if r.get('workout') else '')
+        + ('; the programme, which only begins next Monday, begun this week until the end' if r.get('ahead') else '')))
     e = ev.state('prepared')
     c.check(s, 'the native composer starts empty', store(e).get('draft') == '', store(e).get('draft'))
     if c.tabs and not (root(e).get('kind') == 'tabs' and root(e).get('fellBack') is None):
