@@ -112,6 +112,11 @@ serial('B: a weight given in a lighter week alone makes one row of two in that w
   const rows = (w) => p.evaluate((w) => getCustomRoutine().weeks[w - 1].pull.filter((r) => r.name === 'Barbell Row').length, w), n = await p.evaluate(() => getCustomRoutine().weeks.findIndex((w, i) => i > 2 && _isDeloadWk(w)) + 1);
   eq([await rows(n), await rows(n + 1)], [2, 2], 'two in both'); eq((await press(p, 'save:' + n + '/Pull/Barbell Row', null, { sets: '3' })).ok, true, 'one set less, in the lighter week'); eq([await rows(n), await rows(n + 1)], [1, 2], 'the week after it keeps the coach\u2019s two');
 }));
+// Other sets or another effort for one week alone made one row of the two in every week after it as well (30 Dec 2026).
+serial('B: what is changed in one week alone leaves the two rows of the weeks after it', () => using({ seed: TWO() }, async (app, p) => {
+  const rows = () => p.evaluate(() => [3, 4, 5, 9].map((w) => getCustomRoutine().weeks[w - 1].pull.filter((r) => r.name === 'Barbell Row').length));
+  for (const f of [{ load: '210' }, { sets: '5' }, { effort: '9' }]) { await quiet(p); eq(await press(p, 'save:3/Pull/Barbell Row', null, Object.assign({ 'for': 'only' }, f)), { ok: true }, J(f)); eq([/ in week 3 alone$/.test(await toast(p)), await rows()], [true, [1, 2, 2, 2]], 'week 3 alone: ' + J(f)); await undo(p); }
+}));
 serial('B: a weight and a swap leave the superset its second row is in; other sets make one row', () => using({ seed: TWO() }, async (app, p) => {
   await p.evaluate(() => { getCustomRoutine().weeks.forEach((w) => { w.pull[2].ss = true; }); setCustomRoutine(getCustomRoutine()); });
   const pull = (w) => p.evaluate((w) => getCustomRoutine().weeks[w - 1].pull.map((r) => r.name + (r.ss ? '+' : '') + ' ' + [].concat(r.weights || r.weight).join('/') + ' x ' + r.sets).join(', '), w), WAS = 'Barbell Curl 50 x 3, Barbell Row 200 x 1, Barbell Row+ 160 x 3, Face Pull 40 x 3'; eq(await pull(3), WAS, 'the lighter sets go with the face pulls');

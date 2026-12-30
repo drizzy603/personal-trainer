@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261230-9"/>
+<meta name="build" content="20261230-12"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -15280,7 +15280,7 @@ function _pgDo(id, value, f){
     var d=_pgDraft(a, f), t=!d.bad && _pgTry(a.cr, d.e); if(d.bad) return no(d.bad.text, d.bad.field); if(t.refused) return no(d.e.swapTo+' is on '+day+' already.', 'swap'); if(!t.say) return {ok:true};
     // _rtApply makes its rows one, but not where a superset hangs on the later one: there too when the sets the sheet spoke of are changed.
     var e=d.e, sets=[e.sets, e.reps, e.rpe].some(function(x, i){ return JSON.stringify(x)!==JSON.stringify([e.sets0, e.reps0, e.rpe0][i]); });
-    return put(function(){ return e.swapTo ? t.said : n+': '+t.said; }, function(cr){ if(sets) _pgFold(cr, a.key, c, n, _isDeloadWk(w) && !e.every && !e.swapTo ? c+1 : undefined); return _rtApply(cr, e); }, e.swapTo && [e.swapTo]);
+    return put(function(){ return e.swapTo ? t.said : n+': '+t.said; }, function(cr){ if(sets) _pgFold(cr, a.key, c, n, e.scope==='only' || _isDeloadWk(w) && !e.every && !e.swapTo ? c+1 : undefined); return _rtApply(cr, e); }, e.swapTo && [e.swapTo]);
   case 'add':
     if(!v || v.length>80) return _wkNo('bad-args'); var there=_pgThere(w[a.key], v); if(there) return no(there+' is on '+day+' already.');
     return put(function(on){ return v+' added to '+day+on; }, function(cr){ var l=cr.weeks[c][a.key]||[]; return _bdPut(cr, a.key, c, [{name:v, weight:_knownLoadLb(v, cr, c)}], l.length ? l[l.length-1].name : null); }, [v]);
