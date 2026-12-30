@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261230-23"/>
+<meta name="build" content="20261230-24"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -8790,23 +8790,30 @@ function startProgression(){
 // moved past the target is left alone.
 function _progStepLb(){ return _uW()==='kg'?Math.round(2.5*LB_PER_KG*10)/10:5; }
 // The load the programme has for a lift now, what a +5 goes on top of: in a lighter week, the working week's; in a light one of its own, what it would have but for that (_progLine).
-// Or what it is trained at, where that is more: not where the last workout had what the plan had then, for then the plan has come down since (150 from this week on, after last week's 182.5).
+// Or what it is trained at, where that is more: not where the plan had that load itself and gives less now (150 from this week on, after last week's 182.5).
 function _prescribedLb(name){
   var W=(getCustomRoutine()||{}).weeks||[], kt=parseFloat(getWeights()[name])||0, plan=_plannedLb(W, currentWeek-1, name);
-  return plan>0 && kt>plan && _progAsPlanned(W, name, kt) ? plan : Math.max(kt, plan);
+  return plan>0 && kt>plan+1.5*_plateLb() && _progAsPlanned(W, name, kt) ? plan : Math.max(kt, plan);
 }
 // Where a week gone by stood on its line. Its mark goes by the next week's load, which may have come down since: then as that was when it was said.
 function _progWas(x){ var a=x.r.alone; return Math.max(x.L, a && a.of>0 ? a.of*a.next : 0); }
-// Whether a load is no more than the plan had in the week of the lift's last workout, or in the working week before that: what this week had is not known any more once it has been changed.
+// Whether the plan had this load itself, and gives less now. Had it: in the week of the last workout, or, where that week has been changed since, by the week before it and the owner's share of the coach's numbers
+// there; a load a tool or a tap wrote, this week. A workout done over the number its week has now, as its stamp says, stands for itself. Less now: this week. Where the lift starts later only (a deload, a week of its own) a plan
+// that steps back for a while is no less: there the owner has taken it down, or it stays a tenth and more below, as the estimated 1RM. And a row with no load this week is lifted at the working weight.
 function _progAsPlanned(W, name, lb){
-  var last=_lastDone(name, null, true), c=last && last.log ? weekForDate(last.log.date)-1 : -1, had=0;
-  LIFT_KEYS.forEach(function(k){
-    var l=_progLine(W, 0, function(w){ return _progHeavy(w, k, name); });
-    for(var j=c, n=0;j>=0 && n<2;j--) if(l[j] && l[j].work){ had=Math.max(had, _progWas(l[j])); n++; }
+  var c=currentWeek-1, t=1.5*_plateLb(), log=(_lastDone(name, null, true)||{}).log, j=log ? weekForDate(log.date)-1 : c, st=(log && log.wSet && log.wSet[name])||[], near=function(v){ return Math.abs(lb-v)<=t; }, same=function(x, y){ return Math.abs((parseFloat(x)||0)-y)<0.05; };
+  if(LIFT_KEYS.some(function(k){ return ((W[c]&&W[c][k])||[]).some(function(e){ return e && e.name===name && !(_rowTop(e)>0); }); })) return false;
+  return LIFT_KEYS.some(function(k){
+    var l=_progLine(W, 0, function(w){ return _progHeavy(w, k, name); }), s=_progStands(W, c, k, name), x=s && s.x, z=[], on=l.filter(function(q){ return q && q.work && q.n>=c; });
+    for(var i=j;i>=0 && z.length<3;i--) if(l[i] && l[i].work) z.push(l[i]);
+    if(!x || !z.length || x.L>=lb-t || (same(st[0], z[0].P) && same(st[1], lb))) return false;
+    return z.slice(0, 2).some(function(y, i){
+      var q=y.H>0 ? _progWas(y)/y.H : 0, had=[q*x.H].concat(i ? [y.L, z[2] ? 2*y.L-z[2].L : 0, q*z[0].H] : [y.P, _progWas(y)]);
+      return had.some(near) && (x.n===c || (q>0 && x.H>0 && x.L<q*x.H-t) || (on.length>2 && x.L*x.e<0.9*lb*y.e && on.every(function(w){ return w.L*w.e<(lb-t)*y.e; })));
+    });
   });
-  return had>0 && lb<=had+1.5*_plateLb();
 }
-// What the plan has for it in week c, on the line of its weeks; in a lighter week, in the one a new weight starts in.
+
 function _plannedLb(W, c, name){
   return LIFT_KEYS.reduce(function(m, k){ var s=_progStands(W, c, k, name); return s ? Math.max(m, s.x.P, s.x.L) : m; }, 0);
 }
@@ -8841,7 +8848,7 @@ function _progTargetLb(x){ return _snapU(x.weight+_progStepLb()); }   // on the 
 function _progEarned(x){
   var W=(getCustomRoutine()||{}).weeks||[], c=currentWeek-1, now=_prescribedLb(x.name), t=1.5*_plateLb(); if(wDisp(now)>=wDisp(_progTargetLb(x))) return false;
   var was=c>0 ? LIFT_KEYS.reduce(function(m, k){ var y=_progLine(W, 0, function(w){ return _progHeavy(w, k, x.name); })[c-1]; return y ? Math.max(m, _progWas(y)) : m; }, 0) : 0;
-  return !(now>0 && now<x.weight-t && x.weight<=was+t);
+  return !(now>0 && now<x.weight-t && (x.weight<=was+t || _progAsPlanned(W, x.name, x.weight)));
 }
 // What a stalled lift's 10% comes off: the load the programme has for it, unless 10% off that is still no less than the
 // lift is trained at (a plan it did not follow: that "deload" went up): then that load. It is the heaviest of its last three

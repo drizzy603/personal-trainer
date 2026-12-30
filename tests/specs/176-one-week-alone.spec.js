@@ -27,7 +27,7 @@ const press = (p, nm, steps, first) => p.evaluate(([nm, steps, first]) => {
     if (who === 'did') lsSet('kt_sessions', [{ id: 9, type: 'Push', date: todayISO(), exercises: [{ name: nm, sets: 3, reps: [5, 5, 5], weight: a, weightLog: [a, a, a] }] }]);
     if (who === 'weight') o = executeCoachTool('set_exercise_weight', { name: nm, weight: a });
     // a workout of so many weeks ago as the app saves it: what was lifted is the working weight then
-    if (who === 'saved') { const day = _ymdLocal(new Date(Date.now() - 6048e5 * (b === undefined ? 1 : b))), e = { name: nm, isMain: true, sets: 5, reps: [5, 5, 5, 5, 5], weight: a, weightLog: [a, a, a, a, a], rpe: c || 7, rpeLog: Array(5).fill(c || 7) }, s = { id: Date.now() - 6048e5 * (b === undefined ? 1 : b), type: 'Push', date: day, exercises: [e] }; lsSet('kt_sessions', [s].concat(getSessions())); _setWorkingWeights([e], day, s); }
+    if (who === 'saved') { const day = _ymdLocal(new Date(Date.now() - 6048e5 * (b === undefined ? 1 : b))), e = { name: nm, isMain: true, sets: 5, reps: [5, 5, 5, 5, 5], weight: a, weightLog: [a, a, a, a, a], rpe: c || 7, rpeLog: Array(5).fill(c || 7) }, s = { id: Date.now() - 6048e5 * (b === undefined ? 1 : b), type: 'Push', date: day, exercises: [e] }; lsSet('kt_sessions', [s].concat(getSessions())); _setWorkingWeights([e], day, s, { live: true }); }
     if (who === 'offer') { lsDel('kt_last_prog_week'); const x = _progressionLifts().find((y) => y.name === nm); said.push('stands at ' + _prescribedLb(nm) + (x ? ', +5 to ' + _progTargetLb(x) + ' ' + _loadFrom(nm) : ', no offer')); if (x && a) applyProgressionLocal(); }
     // the +5 as Today offers it: on what was lifted last week, every set clean
     if (who === 'plus') { lsSet('kt_sessions', [{ id: 8, type: 'Push', date: _ymdLocal(new Date(Date.now() - 864e5 * 7)), exercises: [{ name: nm, isMain: true, sets: 5, reps: [5, 5, 5, 5, 5], weight: a, weightLog: [a, a, a, a, a], rpe: 7, rpeLog: [7, 7, 7, 7, 7] }] }]); lsDel('kt_last_prog_week');
@@ -45,7 +45,7 @@ const press = (p, nm, steps, first) => p.evaluate(([nm, steps, first]) => {
     if (who === 'kg' || who === 'lb') { setUnitW(who); _lsCache = {}; }
     if (who === 'now') { currentWeek = a; localStorage.setItem('kt_week', String(a)); }
     if (who === 'all') first = 0;   // every week is shown
-    if (who === 'climb') { const r = getCustomRoutine(); r.weeks.forEach((w, j) => { const e = w.push.find((x) => x.name === nm); e.weight = Array.isArray(a) ? a[j] : a + b * j; }); setCustomRoutine(r); }   // the lift's own loads, week by week
+    if (who === 'climb') { const r = getCustomRoutine(); r.weeks.forEach((w, j) => { const e = w.push.find((x) => x.name === nm); e.weight = Array.isArray(a) ? a[j] : a + b * j; if (c) e.reps = c[j]; }); setCustomRoutine(r); }   // the lift's own loads, week by week
     if (who === 'round') localStorage.setItem('kt_routine', JSON.stringify(_nextRoundBuild(getCustomRoutine()).routine)), _lsCache = {};
     if (!o || !o.ok) said.push(who + ' refused: ' + JSON.stringify(o).slice(0, 200)); });
   const W = getCustomRoutine().weeks;
@@ -407,6 +407,21 @@ const HAND = [ // name, the lift, what is pressed, weeks 5 to 12
   ...['owner', 'coach'].map((who) => ['last week\u2019s 182.5 saved, 150 from this week on by the ' + who + ': no +5', B, [['saved', 182.5], [who, 6, 150, 'on'], ['offer']], '182.5 150 152.5 155 157.5 160 162.5 97.5 | stands at 150, no offer']),
   ['a light week saved as it was typed, 100 from this week on: no +5', B, [['now', 5], ['owner', 5, 120, 'alone'], ['now', 6], ['saved', 120], ['owner', 6, 100, 'on'], ['offer']], '120 100 102.5 102.5 105 105 107.5 65 | stands at 100, no offer'],
   ['last week\u2019s 182.5 saved, 150 from this week on, and 10% off', B, [['saved', 182.5, 1, 8], ['saved', 180, 2, 8], ['owner', 6, 150, 'on'], ['off', 1]], '182.5 135 137.5 140 142.5 145 147.5 87.5 | off 150, from this week on'],
+  ...['owner', 'coach'].map((who) => ['182.5 saved, then 150 from that same week on by the ' + who + ': no +5 the week after', B, [['saved', 182.5], ['now', 5], [who, 5, 150, 'on'], ['now', 6], ['offer']], '150 152.5 155 157.5 160 162.5 165 100 | stands at 152.5, no offer']),
+  ['175 from this week on by the owner, a small step down: no +5', B, [['saved', 182.5], ['owner', 6, 175, 'on'], ['offer']], '182.5 175 177.5 180 182.5 185 187.5 115 | stands at 175, no offer'],
+  ['the Coach\u2019s 200 from this week on, and the owner takes it down to 170', B, [['saved', 182.5], ['weight', 200], ['owner', 6, 170, 'on'], ['offer']], '182.5 170 172.5 175 177.5 180 182.5 112.5 | stands at 170, no offer'],
+  // a workout over the plan that was brought down before it stands for itself
+  ['150 from last week on, and 165 lifted: the +5 is on that', B, [['saved', 180, 2], ['now', 5], ['owner', 5, 150, 'on'], ['now', 6], ['saved', 165], ['offer']], '150 152.5 155 157.5 160 162.5 165 100 | stands at 165, +5 to 170 from this week on'],
+  ['the Coach\u2019s 150 from this week on, and 165 lifted this week', B, [['saved', 182.5], ['weight', 150], ['saved', 165, 0], ['offer']], '182.5 150 152.5 155 157.5 160 162.5 97.5 | stands at 165, no offer'],
+  ['the Coach\u2019s 140 from this week on, and 182.5 lifted all the same', B, [['saved', 182.5], ['weight', 140], ['saved', 182.5, 0], ['offer']], '182.5 140 142.5 145 147.5 150 152.5 92.5 | stands at 182.5, +5 to 187.5 from this week on'],
+  // A plan in waves, and one with fewer pounds for more repetitions: done as they had it, the lift stands at what they have this week. The +5 there wrote 165 into the light week and 220 into the heavy one after it.
+  ['heavy and light weeks by turns: no +5 in a light one', B, [['climb', [160, 120, 160, 120, 160, 120, 160, 120, 160, 120, 160, 100]], ['saved', 160], ['offer']], '160 120 160 120 160 120 160 100 | stands at 120, no offer'],
+  ['three weeks up and one back: no +5 in the week back', B, [['climb', [150, 160, 170, 160, 170, 145, 165, 175, 150, 170, 180, 110]], ['saved', 170], ['offer']], '170 145 165 175 150 170 180 110 | stands at 145, no offer'],
+  ['210 for three, then 170 for eight: no +5 on the 210', B, [['climb', [200, 202.5, 205, 207.5, 210, 170, 172.5, 175, 177.5, 180, 182.5, 110], 0, [3, 3, 3, 3, 3, 8, 8, 8, 8, 8, 8, 8]], ['saved', 210], ['offer']], '210 170 172.5 175 177.5 180 182.5 110 | stands at 170, no offer'],
+  // a deload now, and the plan after it a step back: that is how it goes up again, as before; unless the owner has taken it down, or it stays down
+  ['a deload, then a step back that climbs over it again: the +5 is offered', B, [['climb', [140, 145, 150, 155, 160, 110, 150, 155, 160, 165, 170, 120]], ['dl', 6, 110], ['saved', 160], ['offer']], '160 110 150 155 160 165 170 120 | stands at 160, +5 to 165 from next week on'],
+  ['a deload, and the owner\u2019s 150 from the week after it on: no +5', B, [['dl', 6, 110], ['saved', 182.5], ['owner', 7, 150, 'on'], ['offer']], '182.5 110 150 152.5 155 157.5 160 97.5 | stands at 150, no offer'],
+  ['a deload, and the Coach\u2019s 150 from the week after it on: no +5', B, [['dl', 6, 110], ['saved', 182.5], ['coach', 7, 150, 'on'], ['offer']], '182.5 110 150 152.5 155 157.5 160 97.5 | stands at 150, no offer'],
   ['200 saved last week, over the plan: the +5 is on that', B, [['saved', 200], ['offer', 1]], '182.5 205 207.5 210 212.5 215 217.5 132.5 | stands at 200, +5 to 205 from this week on'],
 ];
 // They share one page, put back to its start before each: with a page for each of them they took a minute.
