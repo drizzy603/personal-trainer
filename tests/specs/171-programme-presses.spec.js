@@ -266,7 +266,7 @@ serial('E: a hundred and fifty presses at random: no week before, no other day, 
     let x = seedNo, did = 0; const R = (n) => { x = (x * 1103515245 + 12345) & 0x7fffffff; return (x >> 8) % n; }, S = JSON.stringify, bad = [], N = ['Arnold Press', 'Dips', 'Hammer Curl', 'Pec Deck', 'Face Pull', 'Leg Press', 'Bench Press', 'Barbell Curl', 'Skull Crushers'];
     window._ktConfirm = (o) => o.onConfirm(); window.render = () => {}; let said = 0, whole = 0; const so = eval('(' + src + ')');
     // a day as the coach wrote it, whatever empty marks are left behind
-    const coachs = (w, k) => S((w[k] || []).map((r) => { const o = {}; Object.keys(r).sort().forEach((q) => { if (r[q] !== false && r[q] !== undefined) o[q] = r[q]; }); return o; })), first = JSON.parse(localStorage.getItem('kt_routine')).weeks;
+    const coachs = (w, k) => S((w[k] || []).map((r) => { const o = {}; Object.keys(r).sort().forEach((q) => { if (r[q] !== false && r[q] !== undefined && !(q === 'alone' && r[q] === 0)) o[q] = r[q]; }); return o; })), first = JSON.parse(localStorage.getItem('kt_routine')).weeks;
     const top = (r) => r ? Math.max(...(r.weights || [r.weight]).slice(0, r.sets).map((y) => y || r.weight)) : null, row = (w, k, name) => (w[k] || []).find((q) => q.name === name);
     for (let n = 0; n < 150 && !bad.length; n++) {
       let slot = ['Push', 'Pull', 'Arms'][R(3)], w = 3 + R(10); const W = getCustomRoutine().weeks, off = []; W.forEach((z, i) => ['Push', 'Pull'].forEach((d) => { if (i > 1 && _progOut(z, d.toLowerCase()).length) off.push([d, i + 1]); }));

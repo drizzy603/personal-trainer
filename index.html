@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261230-20"/>
+<meta name="build" content="20261230-21"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -14127,7 +14127,7 @@ function _progPlace(line, only){
     var b=nx||lo, L=x.L>0 ? x.L : b ? b.L : 0;   // it had no load, and the weeks after it have one: on the line it has theirs
     if(!x.skip && (only===undefined ? !x.guess : only===j)){
       var a=x.r.alone, m=!x.work || !(L>0) ? null : x.term ? _progShare(x, x.H, nx && {n:nx.n, e:nx.e, H:nx.H, L:nx.H>0 ? nx.H : nx.L}) : x.one && Math.abs(_rowTop(x.r)-L)>=_plateLb()/2 ? _progShare(x, L, nx) : null; if(m && x.term) m.on=1;
-      if(!m){ if(x.work && (a || !line.sent)) x.r.alone=0; }
+      if(!m){ if(x.work && (a || !line.sent || x.now)) x.r.alone=0; }
       else if(!(a && !a.on===!m.on && !a.at===!m.at && ['at', 'of', 'next', 'his'].every(function(k){ return Math.abs((a[k]||0)-(m[k]||0))<(m.at ? 0.05 : k==='next' ? 0.05 : 1e-5); }))){
         m.reps=x.reps===undefined ? null : x.reps; x.r.alone=m;
       }
@@ -14156,22 +14156,26 @@ function _progApart(W, slot, name, j, lift){
 function _progAnew(old, cr, set){
   LIFT_KEYS.forEach(function(k){
     var names=Object.create(null); set.forEach(function(j){ _progAll(cr.weeks[j], k).forEach(function(r){ names[r.name]=1; if(r.rec) names[r.rec.name]=1; }); });
-    Object.keys(names).forEach(function(nm){ var hisL=[]; [true, false].forEach(function(his){   // his own rows first: his line there is what the shares are read by (_progShare)
+    Object.keys(names).forEach(function(nm){ var hisL=[], anew=[], light=[]; [true, false].forEach(function(his){   // his own rows first: his line there is what the shares are read by (_progShare)
       var at=function(w){ return (his ? _hisRanked : _progRanked)(w, k, nm)[0]; }, was=_progLine(old.weeks, 0, at, undefined, his), now=[], W=[];   // W: the working ones
       cr.weeks.forEach(function(w, j){
         var r=at(w), x=was[j], P=_rowTop(r), sent=set.indexOf(j)>=0, same=!!x && Math.abs(P-x.P)<0.05; if(!r) return;
         now[j]={r:r, n:j, e:_progE(r), work:!_isDeloadWk(w), P:P, L:P, H:his ? P : _hisTop(r)===null ? null : hisL[j] || _hisTop(r), one:false, reps:r.reps, sent:sent, same:same, now:sent && !same}; if(now[j].work) W.push(now[j]);
       });
+      if(his) now.forEach(function(y){ anew[y.n]=y.now; });
       // What he has changed, week by week. One he left between two of one line is no end of it (isle): it may be a light one by now, so nothing is said of it any more.
+      var joins=function(a, b){ return Math.abs(b.P-a.P)<=_plateLb()*(2*(b.n-a.n)+0.5); };
       var near=function(a, b){ var q=a.P/b.P; return (q>0.795 && q<1.255) || (b.P>a.P && b.P-a.P<=_plateLb()*(2*(b.n-a.n)+0.5)); };   // of one line: a quarter up or down, or two plates a week
       W.forEach(function(y, i){ var a=W[i-1], b=W[i+1]; y.isle=!y.now && !!a && !!b && a.now && b.now && near(a, b); });
       // Where he leaves working weeks after it, one or two he has changed are weeks of their own; three or more of one line are a stretch: a step down in the line and one up again, or the other way round (term). Where he leaves
       // none, they are his line, up to the last one, unless that one is all he has changed, and the week before it stays as it was.
       W.forEach(function(y, i){
-        if(!y.now) return; var run=1, a, b, z=y;
-        for(var q=i-1;(a=W[q]) && (a.now || a.isle);q--) if(a.now && near(a, z)){ run++; z=a; }
-        for(q=i+1, z=y;(b=W[q]) && (b.now || b.isle);q++) if(b.now && near(z, b)){ run++; z=b; }
-        y.term=!!b && run>2; y.own=b ? run<3 : i>0 && i===W.length-1 && a===W[i-1] && now.every(function(d){ return d.n<=y.n || !d.now; });
+        if(!y.now) return; var run=1, a, b, z=y, l=[y];
+        for(var q=i-1;(a=W[q]) && (a.now || a.isle);q--) if(a.now && near(a, z)){ run++; z=a; l.push(a); }
+        for(q=i+1, z=y;(b=W[q]) && (b.now || b.isle);q++) if(b.now && near(z, b)){ run++; z=b; l.push(b); }
+        if(b && anew[b.n]) b=null;   // he wrote that one anew too: there the owner's own number stands
+        // Weeks that stay within a tenth of the line and lead up to the one he leaves are the line itself: he sent them all, and the last one came out as it was.
+        y.term=!!b && run>2 && !(joins(z, b) && l.every(function(d){ var x=was[d.n]; return !!x && Math.abs(d.P/x.L-1)<=0.1; })); y.own=b ? run<3 : i>0 && i===W.length-1 && a===W[i-1] && now.every(function(d){ return d.n<=y.n || !d.now; });
       });
       var nx=null, lo=null, moved=false;   // moved: he has changed the line in one of the weeks after this one
       for(var j=now.length-1;j>=0;j--){
@@ -14187,14 +14191,14 @@ function _progAnew(old, cr, set){
           } else if((y.own || (his && y.term)) && (b || L0>0)){   // with no load there before and none after it there is no line to be away from
             y.L=L0; y.reps=x ? (x.one ? x.reps : x.r.reps) : r.reps; y.one=true;
             var all=was.slice(0, j).concat(now.slice(j)); y.at=his || !x || x.at; if(!y.term && _progBack(all, j, P)){ y.one=false; y.L=P; }
-          } else if(b && r.alone===undefined && !y.term && P>0 && P<0.9*b.L){
-            // A light one nobody has spoken of, his plan's: read as _progLine will, by its place on the line, or what is written of the weeks before it goes by its own load (160 from week 6 on had made 87.5 of 192.5).
+          } else if(b && r.alone===undefined && !y.term && P>0 && P<0.9*b.L && (his || light[j] || b.now || !anew[b.n])){
+            // A light one nobody has spoken of, his plan's (where he wrote the next week too and the owner's number stands there: by his own numbers): read as _progLine will, by its place on the line, or what is written of the weeks before it goes by its own load (160 from week 6 on had made 87.5 of 192.5).
             var dip=_progDip(cr.weeks, j, function(w){ var z=now[cr.weeks.indexOf(w)]; return z && z.n<j && (z.own || (his && z.term)) ? null : at(w); }, now.map(function(z){ return z.n>j ? z : null; }));
             if(dip>0){ y.L=dip; y.one=y.guess=true; y.reps=b.reps; if(y.H>0 && Math.abs(y.H-P)<0.05) y.H=dip; }
           }
         }
         if(y.term && (his || !(y.H>0) || Math.abs(y.H-P)<_plateLb()/2)) y.term=false;
-        if(his) y.H=hisL[j]=y.L;
+        if(his){ y.H=hisL[j]=y.L; light[j]=y.guess; }
         if(y.L>0 || y.one){ if(y.work) nx=y.L>0 ? y : {n:j, e:y.e, L:b.L, H:y.H}; else lo=y; }
         if(y.now && !(y.work && y.one)) moved=true;
       }
@@ -14313,23 +14317,27 @@ function _progCarryLoad(cr, slot, name, c, N, o){
   // The weeks to come go as this one does, up to a step the owner has made in the line (100 up to week 9, and 200 from week 10 on). From there on they are another stretch. It goes the same way, but not further than a tenth
   // from both what it has and what the new number comes to there, by the coach's two numbers: past that it comes to the nearer of the two, as a whole. 185 from now on for the 100 had made 370 of the 200.
   // (A lift he has no numbers for may have light and heavy weeks by turns: a quarter there.)
-  var off=function(a, b, f){ return Math.abs(a-b)>1.5*pl && (a/b>f || b/a>f); };
+  var off=function(a, b, f){ return Math.abs(a-b)>2.5*pl && (a/b>f || b/a>f); };   // two plates are what the rounding of two or three changes makes, on a light lift more than a tenth
   // In a stretch of the coach's (S) the line over it says so too (O): on the way back from 100 to it a week goes up to the line, not over it.
   for(var j=W.length-1, z=1;j>c;j--){ var y=line[j]; if(y && y.work && y.L>0 && y.H>0){ if(!y.S) z=y.L/y.H; y.O=y.S ? y.H*z : 0; } }
   var held=function(y, v, f){
     var r=y.work ? y.rise||1 : his0>0 && y.H>0 ? y.H/his0 : 0.6, to=N*kept(y), l=y.O||y.L, hi=Math.max(y.L, l, to*(y.work ? Math.max(1, r) : Math.min(1.1, r))), lo=Math.min(y.L, l, to*Math.min(1, r));
     return v>hi && off(v, hi, f) ? _snapU(hi) : v<lo && off(v, lo, f) ? _snapU(lo) : v;
   };
-  var move=go, share=N/Pc, b={L:Pc, H:his0, S:x.S, n:c, e:x.e}, his=b, rise=1, went=[]; went[c]=[share, share];   // went: by week, what the load of a working one is multiplied by: the whole of it, and the share alone, without what the repetitions it kept make of it
+  var move=go, share=N/Pc, b={L:Pc, H:his0, S:x.S, n:c, e:x.e, to:N, q:1}, his=b, rise=1, went=[]; went[c]=[share, share];   // went: by week, what the load of a working one is multiplied by: the whole of it, and the share alone, without what the repetitions it kept make of it
   line.forEach(function(y, j){
     if(j<=c || !y.work || !(y.L>0)) return;
     if(his0>0 && y.H>0){ rise*=_progHis(his, y)||1; his=y; } y.rise=rise;   // what his climb makes of this week's load until there
     var P=y.L, q=kept(y), by=_progHis(b, y), f=y.S && b.S ? 1 : by ? 1.1 : 1.25, v, to, k;
     if(first[j]) y.step=first[j].step;   // the lift's other rows go as its heaviest does
-    else if(y.S || b.S || off(P, b.L*(by||1), f)){ v=_snapU(q===1 ? go(P) : P*q*N/Pc); to=held(y, v, f); y.step=to===v ? 0 : to/P/q; }
+    else if(y.S || b.S || (off(P, b.L*(by||1), f) && off(P, b.L, 1.1))){   // seen in the loads themselves too: under the owner's the coach's stand as they were when a tap moves the others
+      v=_snapU(q===1 ? go(P) : P*q*N/Pc); to=held(y, v, f);
+      // Where the line goes up there it is still no less than the week before it, and no more where it goes down, as far as it may go: to what it has, or to what the others make of it.
+      if(q===1 && b.q===1) to=P>b.L ? Math.max(to, Math.min(b.to, Math.max(v, P))) : Math.min(to, Math.max(b.to, Math.min(v, P)));
+      y.step=to===v ? 0 : to/P/q; }
     if(y.step!==undefined){ share=y.step||(q===1 ? go(P)/P : N/Pc); move=y.step ? mv(P, P*share) : go; }   // 0: as this week
     k=q*share; y.go=q===1 ? move : function(z){ return z*k; };
-    y.to=_snapU(y.go(P)); went[j]=[y.to/P, share]; b=y;
+    y.to=_snapU(y.go(P)); y.q=q; went[j]=[y.to/P, share]; b=y;
   });
   for(var j=c+1;j<W.length;j++){
     var y=line[j]; if(!y) continue;
