@@ -20,7 +20,7 @@ pressed('and with the Coach at it in between: the numbers he names are on the da
 
 // One programme and its presses, in the page.
 function ONE([seedNo, base, tool, day]) {
-  let x = seedNo * 7919 + 13, did = 0; const his = {}; const R = (n) => { x = (x * 1103515245 + 12345) & 0x7fffffff; return (x >> 8) % n; }, any = (a) => a[R(a.length)], S = JSON.stringify, bad = [], saw = {}, say = (...m) => bad.push(m), met = (k) => { saw[k] = (saw[k] || 0) + 1; };
+  let x = seedNo * 7919 + 13, did = 0; const his = {}; const R = (n) => { x = (x * 1103515245 + 12345) & 0x7fffffff; return (x >> 8) % n; }, any = (a) => a[R(a.length)], S = JSON.stringify, bare = (d) => S(d, (k, v) => k === 'alone' && v === 0 ? undefined : v), bad = [], saw = {}, say = (...m) => bad.push(m), met = (k) => { saw[k] = (saw[k] || 0) + 1; };
   const kg = seedNo % 2 === 1; met(kg ? 'kg' : 'lb'); localStorage.setItem('kt_unit_w', kg ? 'kg' : 'lb'); localStorage.setItem('kt_routine', base); ['kt_custom_ex', 'kt_weights', 'kt_routine_backup'].forEach((k) => localStorage.removeItem(k)); _lsCache = {};
   window._ktConfirm = (q) => q.onConfirm(); window.render = () => {};
   const G = ['Bench Press', 'Overhead Press', 'Barbell Row', 'Hammer Curl', 'Cable Fly', 'Triceps Pushdown', 'Face Pull', 'Leg Press', 'My Own Lift'], BODY = ['Pull-Up', 'Dips', 'Push-Up'], HOLD = ['Plank', 'Wall Sit', 'Dead Hang'], POOL = G.concat(BODY, HOLD, ['Skull Crushers', 'Arnold Press', 'Side Plank', 'Chin-Up']);
@@ -65,7 +65,7 @@ function ONE([seedNo, base, tool, day]) {
     if (!o.ok && wrote) no('refused, and written'); if (what === 'save' && !o.ok && told && told.can) no('its sheet offered Save, and it was refused', S(o)); if (nulls(now) && !nulls(was)) no('a hole in the programme');
     const words = [told && told.say, told && told.sets, o.text, document.getElementById('toast').textContent].filter(Boolean).join(' | '); if (/NaN|undefined|null|\[object| {2}/.test(words)) no('broken words', words);
     B.forEach((b, i) => ['push', 'pull', 'arms', 'legs'].forEach((d) => {
-      const l = b[d] || [], a = A[i][d] || [], in_ = 'week ' + (i + 1) + ' ' + d; if ((i < w - 1 || d !== k || (only && i > w - 1)) && S(b[d]) !== S(A[i][d])) no('a day it is not for', in_);
+      const l = b[d] || [], a = A[i][d] || [], in_ = 'week ' + (i + 1) + ' ' + d; if ((i < w - 1 || d !== k || (only && i > w - 1)) && S(b[d]) !== S(A[i][d]) && !(i < w - 1 && d === k && !only && bare(b[d]) === bare(A[i][d]))) no('a day it is not for', in_);
       if (new Set(l.map((q) => q.name)).size !== l.length && !twice(A[i], d)) no('twice', in_, l.map((q) => q.name)); if (new Set(l.filter((q) => q.isMain).map((q) => q.name)).size > 1) no('two main lifts', in_);
       l.forEach((q, j) => { const y = a.find((z) => z.name === q.name), t = top(q); if (!(+q.sets >= 1)) no('no sets', in_, S(q)); if (oddly(q) && !(y && oddly(y))) no('its lists are not as long as its sets', in_, S(y), S(q)); if (q.ss && !l[j + 1]) no('a superset with nothing', in_); if (t > 0 && Math.abs(_snapU(t) - t) > 0.051 && !(y && Math.abs(top(y) - t) < 0.01)) no('off the plates', in_, S(y), S(q)); });
     }));
