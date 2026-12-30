@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261230-17"/>
+<meta name="build" content="20261230-18"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -14192,10 +14192,13 @@ function _progDrop(w, slot, idx, o){
   } else _progOutShift(w, slot, idx, -1);
   if(unpair){ p.ss=false; if(o.coach && p.rec) delete p.rec.ss; }   // he took its partner off himself: in his version it opens no superset either
   list.splice(idx,1);
-  if(r.isMain){ var own=o.mainTo && _progRow(w, slot, o.mainTo); if(own && r.mainBy) _progMainOf(list, own.name); else { if(!own) _progSettleMain(list, null); _progStandIn(list, own, o.coach); } }   // the owner had made it main: the coach's own main lift, still on the day, has its tag again
+  if(r.isMain){ var own=o.mainTo && _progRow(w, slot, o.mainTo); if(own && r.mainBy) _progMainOf(list, own.name); else { if(!own) _progSettleMain(list, null); _progStandIn(list, own, o.coach && !_progMainOut(w, slot)); } }   // the owner had made it main: the coach's own main lift, still on the day, has its tag again
 }
 // No main lift is left on the day: the tag goes to nx, else to the first with a load, marked for the way back. With coach he took it off himself:
 // one of his own has it then, never one the owner added (Reset takes that away, and the day had none), and in his version too.
+// The coach's main lift is one the owner took off: whoever has its tag has it on loan (web 20261230-18: it stayed in the coach's version of the next one,
+// when he took the stand-in off himself, and Reset gave the day two main lifts).
+function _progMainOut(w, slot){ return (((w && w.recOut)||{})[slot]||[]).some(function(e){ return e && e.row && e.row.isMain; }); }
 function _progStandIn(list, nx, coach){
   if(!list.length || list.some(function(e){ return e.isMain; })) return;
   var L=coach ? list.filter(function(e){ return e.rec!==null; }) : list; if(!L.length) L=list;
@@ -14550,7 +14553,7 @@ function _progUseCoach(cr, slot, name, c){
     for(var i=0;i<list.length;i++){
       var r=list[i]; if(!r || r.name!==name || r.rec===undefined) continue;
       // The coach's main lift is off, and one stands in for it: whatever goes back, the day keeps one.
-      var lent=r.isMain && ((W[j].recOut||{})[slot]||[]).some(function(e){ return e && e.row && e.row.isMain; });
+      var lent=r.isMain && _progMainOut(W[j], slot);
       if(r.rec===null){ _progOutShift(W[j], slot, i, -1); list.splice(i,1); i--; _progSettleMain(list, null); if(lent) _progStandIn(list, null); }
       else {
         var back=JSON.parse(JSON.stringify(r.rec)); delete back.rec;
@@ -14616,8 +14619,9 @@ function _progResetSlot(cr, slot, c){
     swapped.forEach(function(b){
       if(swapped.filter(function(e){ return e.name===b.name; }).length>1) return;   // two rows of it that went back together are two
       var x=out.filter(function(e){ return e!==b && e.name===b.name && its(e); })[0]; if(!x || out.indexOf(b)<0) return;
-      var at=out.indexOf(b), y=_progNewer(x, b); if(out[at+1]===x) delete y.ss;   // its partner had become it: a superset with nobody (web 20261230-17)
-      out[at]=y; out.splice(out.indexOf(x),1);
+      out[out.indexOf(b)]=_progNewer(x, b);
+      var q=out.indexOf(x); if(q>0 && out[q-1].ss) delete out[q-1].ss;   // what opened a superset with it (its old self too) opens none: it was in one with nobody, or with whatever stood behind (web 20261230-18)
+      out.splice(q,1);
     });
     var ro=(w.recOut&&Array.isArray(w.recOut[slot]))?w.recOut[slot]:[], ord=w.ord&&w.ord[slot];
     if(ord){ out=_progOrdPut(out, ord); n++; }   // before the lifts taken off come back (at the places they had in it) and after (one taken off since the move)
