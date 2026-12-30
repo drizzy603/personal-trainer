@@ -48,7 +48,7 @@ jobs:
   playwright:
     name: Playwright suites (${{ matrix.mode }}, shard ${{ matrix.shard }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45   # the shadow shards take 19 to 28 minutes on GitHub's machines, and one was cut at 30
     strategy:
       fail-fast: false
       matrix:

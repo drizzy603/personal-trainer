@@ -444,6 +444,14 @@ run('L40: pills and PLAN CHANGES say what was saved: a day swap, a cadence chang
       r.undone = back.sets + 'x' + back.reps === before && getCustomRoutine().weeks[c].push.length > 1;
       // a call that fails before saving anything
       r.none = await turn('rewrite this week', [{ name: 'update_routine_weeks', input: { weeks: [{ wk, bName: '', bColor: '' }] } }]);
+      // the same weight told twice: no change, so no card of its own, and the first one keeps its Undo
+      const bench = getCustomRoutine().weeks[c].push[0].name;
+      r.set = await turn('190 from now on', [{ name: 'set_exercise_weight', input: { name: bench, weight: 190 } }]);
+      r.again = await turn('190, right?', [{ name: 'set_exercise_weight', input: { name: bench, weight: 190 } }]);
+      r.cards = document.querySelectorAll('.kt-ledger-card').length; r.bench = bench;
+      // and a week sent as it stands
+      const w6 = getCustomRoutine().weeks[c];
+      r.same = await turn('write this week again', [{ name: 'update_routine_weeks', input: { weeks: [{ wk, bName: w6.bName, bColor: w6.bColor, push: w6.push.map(e => Object.assign({ ss: false, isMain: false }, e)) }] } }]);
       setDayName('Push', 'Chest + Tris');
       r.logged = await turn('log my chest day', [{ name: 'log_session', input: { type: 'Push', date: addDays(todayISO(), -1), exercises: [{ name: 'Bench Press', sets: 3, reps: 8, weight: 165 }] } }]);
       r.yday = addDays(todayISO(), -1); r.wk = wk;
@@ -454,6 +462,9 @@ run('L40: pills and PLAN CHANGES say what was saved: a day swap, a cadence chang
     assert(out.partSaved && out.part.pill === '✕ Week ' + out.wk + ' updated · week ' + out.gap + ' not saved', 'a part-saved call says what it saved: ' + JSON.stringify(out.part));
     assert(out.part.rows[0] === 'Week ' + out.wk + 'rewritten' && out.part.undo && out.undone, 'and its card undoes it: ' + JSON.stringify(out.part) + ' undone ' + out.undone);
     assert(out.none.pill === '✕ No weeks changed' && !out.none.rows.length, 'a call that saved nothing says so, with no card: ' + JSON.stringify(out.none));
+    assert(out.set.pill === '✓ ' + out.bench + ' → 190 lb' && out.set.undo && out.set.rows[0].endsWith('190 lb'), 'a new weight has its card and its Undo: ' + JSON.stringify(out.set));
+    assert(out.again.pill === '✓ ' + out.bench + ' already at 190 lb' && out.cards === 1 && out.again.undo && out.again.rows[0] === out.set.rows[0], 'told again it is no change, and the first card keeps its Undo: ' + JSON.stringify([out.cards, out.again]));
+    assert(out.same.pill === '✓ No weeks changed' && out.same.undo && out.same.rows[0] === out.set.rows[0], 'nor is a week sent as it stands: ' + JSON.stringify(out.same));
     assert(out.logged.pill === '✓ Chest + Tris logged · ' + out.yday, 'a logged session goes by its day\'s name: ' + out.logged.pill);
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join('|'));
   } finally { await app.close(); }

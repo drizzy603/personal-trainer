@@ -41,7 +41,7 @@ function ONE([seedNo, base, tool, day]) {
   };
   const D = { push: aDay(), pull: aDay(), arms: aDay() }, cr = JSON.parse(base); cr.weeks.forEach((w, i) => { w.bName = light.includes(i + 1) ? 'Deload' : 'BASE'; delete w.recOut; delete w.ord; Object.keys(D).forEach((k) => { w[k] = D[k](i + 1); }); }); setCustomRoutine(cr);
   const first = JSON.parse(localStorage.getItem('kt_routine')).weeks, row = (w, k, nm) => (w[k] || []).find((q) => q.name === nm), oddly = (r) => (Array.isArray(r.weights) && r.weights.length !== +r.sets) || (Array.isArray(r.reps) && r.reps.length !== +r.sets);
-  const coachs = (w, k) => S((w[k] || []).map((r) => { const o = {}; Object.keys(r).sort().forEach((q) => { if (r[q] !== false && r[q] !== undefined) o[q] = r[q]; }); return o; }));
+  const coachs = (w, k) => S((w[k] || []).map((r) => { const o = {}; Object.keys(r).sort().forEach((q) => { if (r[q] !== false && r[q] !== undefined && !(q === 'alone' && !r[q])) o[q] = r[q]; }); return o; }));
   const top = (r) => r ? Math.max(...(Array.isArray(r.weights) && r.weights.length ? r.weights : [r.weight]).slice(0, +r.sets || 1).map((y) => parseFloat(y) || parseFloat(r.weight) || 0)) : null;
   // he can have an exercise in two rows himself: swapped away by the owner, added again by him, and swapped away or taken off once more
   const twice = (w, k) => { const l = (w[k] || []).filter((z) => z.rec !== null).map((z) => (z.rec || z).name).concat(((w.recOut || {})[k] || []).map((e) => e.row.name)); return new Set(l).size !== l.length; };
@@ -66,11 +66,11 @@ function ONE([seedNo, base, tool, day]) {
     const words = [told && told.say, told && told.sets, o.text, document.getElementById('toast').textContent].filter(Boolean).join(' | '); if (/NaN|undefined|null|\[object| {2}/.test(words)) no('broken words', words);
     B.forEach((b, i) => ['push', 'pull', 'arms', 'legs'].forEach((d) => {
       const l = b[d] || [], a = A[i][d] || [], in_ = 'week ' + (i + 1) + ' ' + d; if ((i < w - 1 || d !== k || (only && i > w - 1)) && S(b[d]) !== S(A[i][d])) no('a day it is not for', in_);
-      if (new Set(l.map((q) => q.name)).size !== l.length && !twice(A[i], d)) no('twice', in_, l.map((q) => q.name)); if (l.filter((q) => q.isMain).length > 1) no('two main lifts', in_);
+      if (new Set(l.map((q) => q.name)).size !== l.length && !twice(A[i], d)) no('twice', in_, l.map((q) => q.name)); if (new Set(l.filter((q) => q.isMain).map((q) => q.name)).size > 1) no('two main lifts', in_);
       l.forEach((q, j) => { const y = a.find((z) => z.name === q.name), t = top(q); if (!(+q.sets >= 1)) no('no sets', in_, S(q)); if (oddly(q) && !(y && oddly(y))) no('its lists are not as long as its sets', in_, S(y), S(q)); if (q.ss && !l[j + 1]) no('a superset with nothing', in_); if (t > 0 && Math.abs(_snapU(t) - t) > 0.051 && !(y && Math.abs(top(y) - t) < 0.01)) no('off the plates', in_, S(y), S(q)); });
     }));
     if (what === 'save' && o.ok && wrote) {
-      const nm = swap || r, q = row(B[w - 1], k, nm), tops = B.map((b) => { const t = top(row(b, k, nm)); return t == null ? null : wDisp(t); }); if (!q) { no('not there'); break; }
+      const nm = swap || r, q = row(B[w - 1], k, nm), tops = B.map((b) => { const t = (b[k] || []).filter((y) => y.name === nm).map((y) => top(y) || 0); return t.length ? wDisp(Math.max(...t)) : null; }); if (!q) { no('not there'); break; }   // in two rows of a day it stands at the heavier one
       if (told.next && told.next.some((y, i) => i >= w - 1 && Math.abs((y || 0) - (tops[i] || 0)) > 0.01)) no('the picture over Save', S(told.next), S(tops)); const again = _pgLift(at + '/' + nm); if (told.sets !== again.sets) no('the sheet said ' + told.sets + ', and says ' + again.sets);
       if (f.load !== undefined && Math.abs(+f.load - tops[w - 1]) > (kg ? 0.63 : 1.26) && Math.abs(wDisp(_snapU(wStore(+f.load))) - tops[w - 1]) > 0.01) no('the weight typed', S(q)); if (f.sets !== undefined && +q.sets !== +f.sets) no('the sets typed', S(q));
       if (f.count !== undefined && !told.count.fixed && [].concat(q.reps).some((y) => String(y) !== f.count)) no('the repetitions typed', S(q)); if (f.effort !== undefined && told.effort && +q.rpe !== +f.effort) no('the effort chosen', S(q));
