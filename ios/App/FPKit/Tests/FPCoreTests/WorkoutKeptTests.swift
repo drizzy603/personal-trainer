@@ -214,6 +214,13 @@ final class WorkoutKeptTests: XCTestCase {
         XCTAssertTrue(k.settle(try model(boot: "b")).tell)
         XCTAssertNotNil(k.fields.sent(.load))
         XCTAssertEqual(k.looked, "Curl")
+        // its numbers are counted from 1 anew: at the next model they are no others than those it was put over
+        let later = try model(n: 3)
+        k = settled(later)
+        k.fields.step(.load, 1, later.at?.numbers)
+        XCTAssertTrue(k.settle(try model(boot: "b")).tell)
+        _ = k.settle(try model(boot: "b", ["then": "x"]))
+        XCTAssertNotNil(k.fields.sent(.load))
     }
 
     func testTheExerciseLookedAt() throws {
@@ -268,6 +275,14 @@ final class WorkoutKeptTests: XCTestCase {
         XCTAssertFalse(k.asks(try model()))
         _ = k.settle(folded)
         XCTAssertFalse(k.asks(folded), "and the first one's, back after a set was taken out, is folded")
+        // the same after another exercise's first set
+        k.unfold(in: folded)
+        var other = ask(0, said: "You had 2 left")
+        other["ask"] = ["lift": "Curl", "set": 0, "text": "How many more?", "chosen": "8", "said": "You had 2 left"]
+        _ = k.settle(try model(other))
+        XCTAssertFalse(k.asks(try model(other)))
+        _ = k.settle(folded)
+        XCTAssertFalse(k.asks(folded))
     }
 
     /// "Say how many reps you did." stands under its field until something is put there.

@@ -35,6 +35,8 @@ final class LogKeptTests: XCTestCase {
         XCTAssertTrue(k.go("workout", in: m))
         XCTAssertEqual(k.page(in: m).key, "2026-12-24", "on the day it was left on")
         k.go("body", in: m)
+        k.settle(m)
+        XCTAssertEqual(k.name(in: m), "body/body", "a new model leaves the glass where it is")
         k.home(in: m)
         XCTAssertEqual(k.name(in: m), "workout/2026-12-22")
     }
@@ -63,6 +65,10 @@ final class LogKeptTests: XCTestCase {
         XCTAssertEqual(k.name(in: less), "workout/2026-12-23")
         k.settle(m)
         XCTAssertEqual(k.name(in: m), "workout/2026-12-22", "a place that came back does not pull the glass to it")
+        k.turn("2026-12-24", in: m)
+        k.settle(try model(22, places: ["run", "body"]))
+        k.settle(m)
+        XCTAssertEqual(k.name(in: m), "workout/2026-12-22", "nor does it come back on the day it was left on")
     }
 
     func testScrollAndFoldsByPage() throws {
@@ -98,6 +104,10 @@ final class LogKeptTests: XCTestCase {
         XCTAssertEqual(k.open(f)["km"].text, "5")
         k.put(away: "run")
         XCTAssertNil(k.drafts["run"], "nobody typed anything")
+        k.open(f)
+        k.type(.text("5"), into: "km", of: "run")
+        k.put(away: "run")
+        XCTAssertNil(k.drafts["run"], "nor is a field that says its own value again typed into")
         k.open(f)
         k.type(.text("5.2"), into: "km", of: "run")
         k.put(away: "run")
