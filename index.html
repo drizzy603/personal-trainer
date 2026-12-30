@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-43"/>
+<meta name="build" content="20261229-60"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -13682,10 +13682,12 @@ function _markRec(row){
 function _rowSays(row, noTags){
   var x={}; Object.keys(row).sort().forEach(function(k){
     if(k==='rec' || k==='mainBy' || ((k==='isMain' || k==='ss') && (noTags || !row[k])) || (k==='weight' && !(parseFloat(row[k])>0))) return;
-    x[k]=row[k];
+    x[k]=_plainNum(row[k]);
   });
   return JSON.stringify(x);
 }
+// A number the Coach wrote as text ("8") is that number.
+function _plainNum(v){ return Array.isArray(v) ? v.map(_plainNum) : typeof v==='string' && /^\d+(\.\d+)?$/.test(v) ? Number(v) : v; }
 function _progUnmark(row){
   if(!row) return;
   if(row.rec && _rowSays(row)===_rowSays(row.rec)) delete row.rec;
@@ -14035,7 +14037,8 @@ function _progCarryLoad(cr, slot, name, c, N, o){
 // theirs, their sets capped at the new working sets.
 function _progSetScheme(cr, slot, name, c, field, val, o){
   o=o||{};
-  var W=cr.weeks, row=_progRow(W[c],slot,name); if(!row) return 0;
+  // Of an exercise in two rows of a day it is the first, or the one it stands at (o.top: the Coach's tool, which tells the Coach that one).
+  var W=cr.weeks, at=o.top ? _progHeavy : _progRow, row=at(W[c],slot,name); if(!row) return 0;
   var old=JSON.stringify(row[field]), n=0;
   var put=function(r){   // o.last: the open workout's card, whose last sets go
     if(o.markOwner) _markRec(r);
@@ -14045,7 +14048,7 @@ function _progSetScheme(cr, slot, name, c, field, val, o){
   put(row);
   if(o.onlyThisWeek || (o.markOwner && !o.every && _isDeloadWk(W[c]))) return n;   // a lighter week is its own, as with a load (_progCarryLoad)
   for(var j=c+1;j<W.length;j++){
-    var r=_progRow(W[j],slot,name); if(!r) continue;
+    var r=at(W[j],slot,name); if(!r) continue;
     if(_isDeloadWk(W[j])){
       if(field==='sets' && (parseInt(r.sets)||0)>(parseInt(val)||0)) put(r);
       continue;
@@ -14264,10 +14267,12 @@ function _commitRoutine(mutate, o){
   var res=mutate(cr);
   if(res===false || res===-1 || res===0) return res;
   _progSsRec(cr); _progMarks(cr);
+  // What it would be is what it is (o.same says so): nothing is written, said or drawn, and nobody's restore point goes for it. No room is false, this is 0.
+  var prev=JSON.parse(raw); if(JSON.stringify(cr)===JSON.stringify(prev)){ o.same=true; return 0; }
   // o.keepBackup: no undo point (a units switch moved the plates under a coach reply's Undo and
   // Restore previous programme, which then gave back the switch, not the reply)
   if(!o.keepBackup && (!o.scope || o.scope!==_routineScope)){
-    try{ var prev=JSON.parse(raw); if(prev && prev.weeks && prev.weeks.length){ lsSet('kt_routine_backup', prev); _setBackupScope(o.scope||''); } }catch(e){}
+    try{ if(prev.weeks.length){ lsSet('kt_routine_backup', prev); _setBackupScope(o.scope||''); } }catch(e){}
     _routineScope=o.scope||null;
   }
   if(!setCustomRoutine(cr)) return false;   // storage full: lsSet has said so; nothing changed
@@ -14302,10 +14307,10 @@ function _commitRoutine(mutate, o){
 // name of its own for as long as that takes, and goes with the row of its rank in the later weeks. One done with the body alone stays so.
 function _progCarryRows(cr, slot, name, c, N, o){
   var rank=cr.weeks.map(function(w, j){ return j<c ? [] : _progRanked(w, slot, name); });
-  var T=_rowTop(rank[c][0]), P=rank[c].map(_rowTop).filter(function(p){ return p>0; }), own=name+'\u0001', first=_progRow(cr.weeks[c], slot, name), n=0, was=rank.map(function(l){ return _rowTop(l[0]); });
+  var T=_rowTop(rank[c][0]), P=rank[c].map(_rowTop).filter(function(p){ return p>0; }), own=name+'\u0001', first=o.top ? rank[c][0] : _progRow(cr.weeks[c], slot, name), n=0, was=rank.map(function(l){ return _rowTop(l[0]); });
   P.forEach(function(p, i){
     var mine=rank.map(function(l){ return l[i]; }).filter(Boolean), ox=o;
-    if(o.repsOld!==undefined && rank[c][i]!==first){ ox={}; Object.keys(o).forEach(function(k){ if(k!=='repsOld') ox[k]=o[k]; }); }   // what is changed of its reps is the first row's
+    if(o.repsOld!==undefined && rank[c][i]!==first){ ox={}; Object.keys(o).forEach(function(k){ if(k!=='repsOld') ox[k]=o[k]; }); }   // what is changed of its reps is that one row's
     mine.forEach(function(r){ r.name=own; });
     n+=_progCarryLoad(cr, slot, own, c, N>0 ? N*(p/T) : 0, ox);
     mine.forEach(function(r){ r.name=name; if(r.rec && r.rec.name===own) r.rec.name=name; });
@@ -16143,7 +16148,7 @@ function _runnerApplyToProgramme(op, p){
   else if(gone){ out.msg=out.lift+' is not in the programme on this day'+no; out.why='it is not in the programme on this day'; }
   else if(res===-1){ out.msg='That lift is already on this day'+no; out.why=(op==='rename'?p.ex.name:'it')+' is already on this day'; }
   else if(res){ out.n=res; out.only=only; if(p.ex) out.lift=p.ex.name; out.msg=only ? 'Programme updated for this week' : 'Programme updated from this week on \u00b7 keeps the climb'; return out; }
-  else if(made){ out.full=true; out.msg='Storage is full'+no; out.why='storage is full'; }
+  else if(made && res===false){ out.full=true; out.msg='Storage is full'+no; out.why='storage is full'; }
   out.err=!!out.msg;
   return out;
 }
@@ -22358,10 +22363,10 @@ function _executeCoachToolRaw(name,input){
       if(fw<currentWeek) return {ok:false,error:'weeks before the current week ('+currentWeek+') are locked. Nothing was changed.'};
       var cE=fw-1, whyE=null, nmE=exN;
       var wLbE=(input.weight!=null && isFinite(parseFloat(input.weight))) ? (parseFloat(input.weight)>0?_coachLoadIn(parseFloat(input.weight)):0) : null;
-      var resE=_commitRoutine(function(cr){
+      var oE={scope:_coachScope()}, resE=_commitRoutine(function(cr){
         if(!cr.weeks[cE]){ whyE='the programme has no week '+fw; return false; }
         var row=null; (cr.weeks[cE][keyE]||[]).forEach(function(e){ if(!row && e && String(e.name).toLowerCase()===exN.toLowerCase()) row=e; });
-        var o={onlyThisWeek:!!input.only_this_week, every:!!input.every_week}, n=0, built=false;
+        var o={onlyThisWeek:!!input.only_this_week, every:!!input.every_week, top:true}, n=0, built=false;
         if(actE==='add'){
           if(row){ whyE=row.name+' is already on '+_dayLabel(slotE); return false; }
           // A lift the owner removed comes back as the coach wrote it, then takes the numbers this
@@ -22392,13 +22397,13 @@ function _executeCoachToolRaw(name,input){
           if(sw===-1){ whyE=to+' is already on '+_dayLabel(slotE); return false; }
           n+=sw; nmE=to; row=_progRow(cr.weeks[cE], keyE, nmE); if(!row) return n;
         }
-        var repsWas=cr.weeks.map(function(w){ var r=_progRow(w, keyE, nmE); return r && r.reps!==undefined ? JSON.parse(JSON.stringify(r.reps)) : null; });
+        var repsWas=cr.weeks.map(function(w){ var r=_progHeavy(w, keyE, nmE); return r && r.reps!==undefined ? JSON.parse(JSON.stringify(r.reps)) : null; });
         if(!built){
           if(input.sets!=null) n+=_progSetScheme(cr, keyE, nmE, cE, 'sets', parseInt(input.sets)||row.sets, o);
           if(input.reps!=null) n+=_progSetScheme(cr, keyE, nmE, cE, 'reps', _tgtNum(nmE, input.reps)||row.reps, o);
           if(input.rpe!=null) n+=_progSetScheme(cr, keyE, nmE, cE, 'rpe', parseInt(input.rpe)||row.rpe, o);
           if(actE!=='swap' && wLbE!=null){
-            var went=_progCarryLoad(cr, keyE, nmE, cE, wLbE, {onlyThisWeek:o.onlyThisWeek, repsOld:repsWas[cE], repsWas:repsWas, workScale:!o.onlyThisWeek}); n+=went;
+            var went=_progCarryLoad(cr, keyE, nmE, cE, wLbE, {onlyThisWeek:o.onlyThisWeek, repsOld:repsWas[cE], repsWas:repsWas, workScale:!o.onlyThisWeek, top:true}); n+=went;
             if(!went) whyE=_lightKeeps(fw, 'only_this_week');
           }
         }
@@ -22438,8 +22443,8 @@ function _executeCoachToolRaw(name,input){
           if(_progRow(cr.weeks[j], keyE, nmE)) _progHisAgain(cr.weeks[j], keyE, nmE);
         }
         return n;
-      }, {scope:_coachScope()});
-      if(!resE) return {ok:false,error:(whyE||'nothing to change')+'. Nothing was changed.'};
+      }, oE);
+      if(!resE) return {ok:false,error:(whyE||(oE.same ? nmE+' on '+_dayLabel(slotE)+' is like that already' : 'nothing to change'))+'. Nothing was changed.'};
       var crR=getCustomRoutine(), series=[];
       for(var jj=cE;jj<crR.weeks.length;jj++){
         var q=_progHeavy(crR.weeks[jj], keyE, nmE);   // what the exercise stands at, in two rows too
@@ -22460,9 +22465,10 @@ function _executeCoachToolRaw(name,input){
       // The reply's undo point holds the working weight too: Undo restored the programme and
       // left the undone load as the working weight (the prompt, keyless +5 and the deload read it).
       var scW=_coachScope(), wasW=Object.prototype.hasOwnProperty.call(w0,key)?w0[key]:null;
-      _snapshotRoutineForUndo(scW);
       weights[key]=newW;
-      if(lsSet('kt_weights',weights)){
+      // The one it has already is no change: no restore point goes for it (the plan takes its own below, if it moves).
+      if(JSON.stringify(weights)!==JSON.stringify(w0)) _snapshotRoutineForUndo(scW);
+      if(JSON.stringify(weights)!==JSON.stringify(w0) && lsSet('kt_weights',weights)){
         _noteBackupWeight(scW, key, wasW, newW);
         // Each variant folded into the key is noted too, so Undo puts it back as it was: a working
         // weight saved as "bench press" was deleted by the Undo of a reply that set "Bench Press".
@@ -22474,8 +22480,8 @@ function _executeCoachToolRaw(name,input){
       // programmed progression; update_routine_weeks is the tool for those.
       // The programme's prescription wins on Today, so it moves too, from this
       // week on with the programme's own climb (it used to change this week only).
-      var movW=_commitRoutine(function(cr){ return _progCarryByName(cr, input.name, currentWeek-1, newW, {workScale:true, recFollow:true}); }, {noRender:true, scope:scW});
-      var wkW=((getCustomRoutine()||{}).weeks||[])[currentWeek-1], keptW=!movW && wkW && _isDeloadWk(wkW) && LIFT_KEYS.some(function(k){ return (wkW[k]||[]).some(function(e){ return e && String(e.name).toLowerCase()===String(input.name).toLowerCase() && _rowTop(e)>0; }); });
+      var oW={noRender:true, scope:scW}, movW=_commitRoutine(function(cr){ return _progCarryByName(cr, input.name, currentWeek-1, newW, {workScale:true, recFollow:true}); }, oW);
+      var wkW=((getCustomRoutine()||{}).weeks||[])[currentWeek-1], keptW=!movW && !oW.same && wkW && _isDeloadWk(wkW) && LIFT_KEYS.some(function(k){ return (wkW[k]||[]).some(function(e){ return e && String(e.name).toLowerCase()===String(input.name).toLowerCase() && _rowTop(e)>0; }); });
       return {ok:true,message:key+' = '+fmtW(newW)+(keptW ? '. The plan was not changed: '+_lightKeeps(currentWeek, 'edit_programme_exercise with only_this_week') : '')};
     }
     if(name==='set_bench_goal'){

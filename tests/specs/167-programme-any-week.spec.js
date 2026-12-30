@@ -661,6 +661,42 @@ serial('C: and so where working weeks do come after it, without the exercise; an
   await p.evaluate(() => { const r = getCustomRoutine(); r.weeks.slice(4).forEach((w) => w.push.unshift({ name: 'Barbell Row', sets: 3, reps: 5, weight: 0, rpe: 8 })); setCustomRoutine(r); });
   eq([await set('Barbell Row', 215), await all(p, [4, 5], [L2])], ['Barbell Row = 215 lb. The plan was not changed: ' + KEEPS + ' (edit_programme_exercise with only_this_week changes that week)', [['Barbell Row 3x5 120'], ['Barbell Row 3x5 0']]], 'weeks that have it at your load: they have the exercise, and no weight for it');
 }));
+// What is there already is no change: the Coach heard "updated", and the way back from the owner's last change had gone for it (read on 29 Dec 2026).
+serial('C: what changes nothing writes nothing, takes no restore point, and the Coach hears so', () => using({ seed: DAY([3, 5, 200]) }, async (app, p) => {
+  const KEYS = ['kt_routine', 'kt_routine_backup', 'kt_routine_backup_scope', 'kt_weights'], kept = () => p.evaluate((K) => K.map((k) => localStorage.getItem(k)), KEYS), same = async (was) => (await kept()).map((x, i) => x === was[i]), ALL = [true, true, true, true];
+  await p.evaluate(() => { lsSet('kt_weights', { 'Barbell Row': 200 }); carryForward('Push', 'Cable Fly', 35, 2, 'mine'); }); let was = await kept();
+  assert(await p.evaluate(() => _backupDiffers()), 'the owner can go back');
+  const NONE = 'refused: Barbell Row on Push is like that already. Nothing was changed.';
+  for (const o of [{ sets: 3 }, { reps: 5 }, { rpe: 8 }, { weight: 200 }, { sets: 3, reps: 5, rpe: 8, weight: 200 }, { sets: 3, every_week: true }, { weight: 200, only_this_week: true }]) eq([await coach(p, Object.assign({ action: 'change' }, o)), await same(was)], [NONE, ALL], J(o));
+  const set = (n, w) => p.evaluate(([n, w]) => executeCoachTool('set_exercise_weight', { name: n, weight: w }).message, [n, w]);
+  eq([await set('Barbell Row', 200), await same(was)], ['Barbell Row = 200 lb', ALL], 'the working weight it has');
+  eq([await coach(p, { action: 'change', sets: 4 }), await all(p, [3], [L2]), await p.evaluate(() => JSON.parse(localStorage.getItem('kt_routine_backup')).weeks[2].push.map((r) => r.name + ' ' + r.sets + ' ' + r.weight))], ['Push: Barbell Row updated from week 3 on', [['Barbell Row 4x5 200']], ['Barbell Row 3 200', 'Cable Fly 3 35']], 'a change is one, with its own restore point');
+  // in a lighter week the working weeks after it have the weight already: nothing to say about the plan
+  await p.evaluate(() => { const r = getCustomRoutine(); r.weeks[2].bName = 'Deload'; r.weeks[2].push[0].weight = 120; setCustomRoutine(r); }); was = await kept();
+  eq([await set('Barbell Row', 200), await same(was)], ['Barbell Row = 200 lb', ALL], 'in a lighter week');
+  eq([await set('Barbell Row', 210), await all(p, [3, 4], [L2])], ['Barbell Row = 210 lb', [['Barbell Row 4x5 120'], ['Barbell Row 4x5 210']]], 'and another one lands in the working weeks');
+  // the open workout's switch: no storage is full where there was nothing to write
+  eq(await p.evaluate(() => { const was = _runnerProgEdit; try { _runnerProgEdit = () => 1; runnerSession = { type: 'Push', startedAt: 1, exercises: [] }; const r = _runnerApplyToProgramme('rename', { oldName: 'Barbell Row', ex: { name: 'Barbell Row' } }); return [r.n, r.msg, !!r.err, !!r.full]; } finally { _runnerProgEdit = was; runnerSession = null; } }), [0, '', false, false], 'the open workout');
+}));
+// Sets and repetitions went to the first of an exercise's two rows, a weight to both and the Coach's answer to the heaviest: with the lighter first he heard numbers he had not given (29 Dec 2026).
+serial('C: the sets, repetitions and effort the Coach gives go to the row the exercise stands at', () => using({ seed: DAY([3, 8, 160], [1, 3, 200]) }, async (app, p) => {
+  const raw = await p.evaluate(() => localStorage.getItem('kt_routine')), again = () => p.evaluate((r) => lsSet('kt_routine', JSON.parse(r)), raw);
+  const tells = (o) => p.evaluate((o) => { const r = executeCoachTool('edit_programme_exercise', Object.assign({ day: 'Push', exercise: 'Barbell Row', action: 'change' }, o)); return r.ok ? r.series.slice(0, 2).map((x) => x.replace(/\s+/g, ' ')) : r.error; }, o);
+  eq([await tells({ sets: 2 }), await all(p, [2, 3, 12], [L2])], [['wk3 2\u00d73 200 lb', 'wk4 2\u00d73 200 lb'], [['Barbell Row 3x8 160', 'Barbell Row 1x3 200'], ['Barbell Row 3x8 160', 'Barbell Row 2x3 200'], ['Barbell Row 3x8 160', 'Barbell Row 2x3 200']]], 'sets'); await again();
+  eq([await tells({ reps: 5 }), await all(p, [3, 12], [L2])], [['wk3 1\u00d75 200 lb', 'wk4 1\u00d75 200 lb'], [['Barbell Row 3x8 160', 'Barbell Row 1x5 200'], ['Barbell Row 3x8 160', 'Barbell Row 1x5 200']]], 'repetitions'); await again();
+  eq([await tells({ sets: 2, only_this_week: true }), await all(p, [3, 4], [L2])], [['wk3 2\u00d73 200 lb', 'wk4 1\u00d73 200 lb'], [['Barbell Row 3x8 160', 'Barbell Row 2x3 200'], ['Barbell Row 3x8 160', 'Barbell Row 1x3 200']]], 'in one week'); await again();
+  eq([await tells({ sets: 2, reps: 5, weight: 210 }), await all(p, [3, 12], [L2])], [['wk3 2\u00d75 210 lb', 'wk4 2\u00d75 210 lb'], [['Barbell Row 3x8 167.5', 'Barbell Row 2x5 210'], ['Barbell Row 3x8 167.5', 'Barbell Row 2x5 210']]], 'all of it with a weight, which both rows take'); await again();
+  // the owner's version stands in both rows: what the Coach changes is his in the row he changed
+  await p.evaluate(() => carryForward('Push', 'Barbell Row', 210, 2)); await tells({ sets: 2 });
+  eq(await all(p, [3], [L2]), [['Barbell Row 3x8 167.5', 'Barbell Row 2x3 210']], 'nobody\u2019s mark on either'); await again();
+}));
+// Repetitions the Coach had written as text: stepped up and back they are a number, and the row stood as the owner's edit with the same figures (29 Dec 2026).
+serial('C: a number that was written as text is the same number', () => using({ seed: plan(() => [lift('Barbell Row', 3, '8', 200), lift('Cable Fly', 3, '10-12', 30)], { week: 3, edit: (r) => { r.startedAt = 0; r.weeks.forEach((w) => { w.bName = 'BASE'; }); } }) }, async (app, p) => {
+  const step = (n, reps) => p.evaluate(([n, reps]) => _commitRoutine((cr) => _rtApply(cr, Object.assign(_rtDraft(cr, 'Push', n, 2), { reps, repsPlain: true }))), [n, reps]);
+  await step('Barbell Row', 9); eq(await all(p, [3], [L2]), [['Barbell Row 3x9 200 (Barbell Row 3x8 200)']], 'changed');
+  await step('Barbell Row', 8); eq(await all(p, [3], [L2]), [['Barbell Row 3x8 200']], 'and back: nobody\u2019s edit');
+  eq(await p.evaluate(() => [['8', 8], [['8', '6'], [8, 6]], ['8-10', 8], ['Max', 0], ['', 0]].map(([a, b]) => _rowSays({ name: 'x', reps: a }) === _rowSays({ name: 'x', reps: b }))), [true, true, false, false, false], 'a range or a word is none');
+}));
 // The Coach writes a lift with nothing to load without a weight, the app keeps it with 0. Held side by side the two read as the owner's edit, with the same numbers in both.
 serial('C: an exercise the Coach has with the owner\u2019s own numbers is nobody\u2019s edit, be its weight 0 or none at all', () => using({ seed: plan(() => [lift('Barbell Row', 4, 8, 185, { isMain: true }), lift('Cable Fly', 3, 12, 40)], { week: 3, edit: (r) => { r.startedAt = 0; } }) }, async (app, p) => {
   const now = () => p.evaluate(() => { openRoutines(); return [[...document.querySelectorAll('#rtSheet .kt-rt-row')].map((r) => r.querySelector('.kt-rt-n').textContent + (r.querySelector('.kt-rt-coach') ? ' | ' + r.querySelector('.kt-rt-coach').textContent.trim() : ''))[2], buildSystemPrompt().split('\n').filter((l) => /^  Dips: /.test(l))[0], document.querySelector('#rtSheet .kt-rt-reset') ? 'Reset' : '']; });
