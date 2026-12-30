@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-61"/>
+<meta name="build" content="20261230-1"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -16325,6 +16325,8 @@ function _rExEditCommit(){
       if(runnerSession.exercises[_i].name===_rExEditSSWith){ _pi=_i; break; }
     }
     if(_pi>=0 && runnerSession.exercises[_pi]!==ex){
+      // It was somebody else's: that one stands alone, and pairs with nobody who moves up.
+      if(_pi>0 && runnerSession.exercises[_pi-1].ss) runnerSession.exercises[_pi-1].ss=false;
       var _moved=runnerSession.exercises.splice(_pi,1)[0];
       _moved.ss=false;                                  // a partner cannot also open a pair
       runnerSession.exercises.splice(runnerSession.exercises.indexOf(ex)+1,0,_moved);

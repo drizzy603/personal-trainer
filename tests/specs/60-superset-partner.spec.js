@@ -85,3 +85,25 @@ run('choosing a superset partner moves it into the pair', async () => {
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join('|'));
   } finally { await app.close(); }
 });
+
+// The partner chosen may be the second half of another superset. Its opener stayed marked, and paired with whatever stood behind it then: no
+// rest between two exercises nobody had put together, and a superset filed that was never made. FP60_PAGE=<file>: on another page text.
+run('a partner taken out of another superset ends that one', async () => {
+  const page = process.env.FP60_PAGE ? { html: require('fs').readFileSync(process.env.FP60_PAGE, 'utf8') } : {}, app = await boot(page);
+  if (page.html) process.exitCode = 1;
+  try {
+    const got = await app.page.evaluate(() => {
+      const L = (n, ss) => ({ name: n, sets: 3, reps: 10, weight: 50, ss: !!ss }), all = () => runnerSession.exercises.map((e) => e.name + (e.ss ? '+' : ''));
+      const choose = (on, partner, list) => {
+        runnerSession = { type: 'Push', exercises: list }; runnerExIdx = 0; runnerCompleted = {}; runnerWeights = {}; runnerReps = {}; runnerWeightsLog = {}; runnerRepsLog = {}; runnerRpeLog = {}; runnerRpe = {}; _wristStamps = {};
+        openRunnerExEdit(on); runnerExEditSetSSIdx(partner); saveRunnerExEdit(); return all();
+      };
+      return {
+        second: choose(0, 2, [L('A'), L('B', true), L('C'), L('D')]),    // C was B's: A and C now, and B stands alone before D
+        first: choose(0, 1, [L('A'), L('B', true), L('C'), L('D')]),     // B opened one with C: A and B now
+        from: choose(2, 0, [L('A', true), L('B'), L('C', true), L('D')]) // C had D, and takes A, which had B
+      };
+    });
+    assert(JSON.stringify(got) === JSON.stringify({ second: ['A+', 'C', 'B', 'D'], first: ['A+', 'B', 'C', 'D'], from: ['B', 'C+', 'A', 'D'] }), 'one superset, the one that was chosen: ' + JSON.stringify(got));
+  } finally { await app.close(); }
+});
