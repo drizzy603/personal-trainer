@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261231-2"/>
+<meta name="build" content="20261231-3"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -14098,6 +14098,12 @@ function _progSaidLb(x, N, name, from, ahead){
   var on=function(w){ return Math.abs(w-x.L)<=0.1*x.L; }; if(!on(x.P) && !on(_e1(x.P, its[0], name)/_e1(1, its[1], name))) return as;
   return !(from>0) && (v-x.L)*(N-x.L)>0 && Math.abs(N-x.L)<Math.abs(v-x.L) ? as : {L:v, own:N, by:q};
 }
+// The line with the rows that are out of a week in their places, as they would stand there by now. Whether a week was done as a heavy one is asked of this one, also before anything is moved (_progCarryByName): without the 180 that was out, 160, 170 and 190 were a jump, 215 for
+// once in week 6 was a heavy one's number, and 10% off it, told apart from that once more inside, with all the weeks, put the whole plan up by 32.5.
+function _progWhole(W, slot, name){
+  var T=_progAwayWeeks(W, slot, name) && JSON.parse(JSON.stringify(W)); if(!T) return _progLine(W, slot, name);
+  _progAwayNow(T, slot, name); return _progLine(_progAwayWeeks(T, slot, name), slot, name);
+}
 // Whether week c's own number is a load of the plan's heavier weeks to come: the plan goes up to a level, at one go, that it is nearer to than to the line there. A light week done as a heavy one, or a week of the lighter block at the
 // next one's load. A tap there is said of the lift as it stands (_progSaidLb: ahead): 5 more on 157.5 are 5 more for all. From there on, with 125 as the line, they were 35 more in each light week to come.
 function _progAsHeavy(l, c){
@@ -15081,7 +15087,7 @@ function _progCarryByName(cr, name, c, N, o){
   if(way && days.some(function(d){ return d.j>j0; })) days.forEach(function(d){ near(d.P); near(load(d.k, d.name, c+1)); if(d.j>j0) near(load(d.k, d.name, c-1)); });
   var over=way<0 && o.from>(_plannedLb(cr.weeks, c, name)||T)+0.05;
   // Of a week with repetitions of its own the tap is said of those, and so it is of a light week done as a heavy one: its own day takes it as it is, the others what it is on the line, or its share (_progSaidLb). Theirs is always said of their lines.
-  var lead=days.filter(function(d){ return d.j===j0 && d.P===T; })[0], said=way && lead ? _progSaidLb(at(lead.k, lead.name, lead.j), N, name, o.from, _progAsHeavy(lines[lead.k+'|'+lead.name], lead.j)) : {L:N}, line=said.L;
+  var lead=days.filter(function(d){ return d.j===j0 && d.P===T; })[0], said=way && lead ? _progSaidLb(at(lead.k, lead.name, lead.j), N, name, o.from, _progAsHeavy(_progWhole(cr.weeks, lead.k, lead.name), lead.j)) : {L:N}, line=said.L;
   days.forEach(function(d){
     var own=d===lead && line!==N, v=!way || own ? N : said.by ? d.P*said.by : line*(d.P/T), go=!way || over || (own ? N-at(d.k, d.name, d.j).P : _snapU(v)-d.P)*way>0;   // of a week's own number: that number, for the line's share of it can be less than a plate
     if(go) n+=_progCarryLoad(cr, d.k, d.name, d.j, v, Object.assign({}, o, {named:true}, way && {since:d.since, from:d===lead ? o.from : d.P, most:way<0 && d!==lead ? N : 0}, !way && d.j>c && {plain:true}));
