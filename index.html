@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261230-25"/>
+<meta name="build" content="20261230-26"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -8735,7 +8735,7 @@ function _progressionLifts(){
   // reset or a parked final week), and only sets that met the plan's reps.
   var lm=new Date(_mostRecentMonday()+'T00:00:00'); lm.setDate(lm.getDate()-7);
   var lastMon=_ymdLocal(lm);
-  var best={};
+  var best={}, W=(getCustomRoutine()||{}).weeks||[];
   getSessions().forEach(function(sess){
     if(!sess.date || _mondayKeyOf(sess.date)!==lastMon) return;
     // The plan of the session's OWN week: reps edited from this week on must not re-judge last week.
@@ -8755,13 +8755,13 @@ function _progressionLifts(){
       var plan=all(planExs.filter(function(p){ return p && p.name===name; }).map(function(p){ var P=_wkPlan(p); return P.reps.map(function(x, i){ return [parseInt(String(x).split('-')[0])||0, P.loads[i]]; }); }));
       var fits=function(p, d){ return d.length>=p.length && (!p.length || d.every(function(x, i){ return (x[0]||0)>=p[Math.min(i, p.length-1)][0]; })); }, down=function(l){ return l.slice().sort(function(x, y){ return y[1]-x[1] || y[0]-x[0]; }); };
       if(!fits(plan, did) && !fits(down(plan), down(did))) return;
-      if(!best[name] || w>best[name].weight) best[name]={name:name, weight:w, rpe:rpe, sets:did.length};
+      if(!best[name] || w>best[name].weight) best[name]={name:name, weight:w, rpe:rpe, sets:did.length, plan:_progThen(W, name, sess), still:_progMost(W, weekForDate(sess.date)-1, name)};
     });
   });
   // Earned is what the programme does not already give: at the target it has moved by itself, and a lighter week offers it
   // only where it starts in a working week after it (a lift the plan gives no load would take it now).
   // Nor is it offered where only light weeks are left: no week would take it.
-  var light=_isDeloadWk(getWkData()), W=(getCustomRoutine()||{}).weeks||[];
+  var light=_isDeloadWk(getWkData());
   return Object.keys(best).map(function(k){ return best[k]; }).filter(function(x){ var j=_loadWk(x.name); return _progEarned(x) && !(light ? j<currentWeek : j<0 && _plannedLb(W, currentWeek-1, x.name)>0); });
 }
 function _progressionDue(){
@@ -8775,9 +8775,10 @@ function startProgression(){
   var pl=_progressionLifts();
   if(!pl.length) return;
   if(!getApiKey()){ applyProgressionLocal(); return; }
+  var from=pl.map(function(x){ return _loadFrom(x.name)||'from this week on'; }), each=from.every(function(f){ return f===from[0]; }) ? from[0] : '('+pl.map(function(x, i){ return x.name+' '+from[i]; }).join(', ')+')';   // a light week of its own is passed over (_progStands)
   var msg='Last week these main lifts hit every set cleanly: '+
     pl.map(function(x){ return x.name+' '+x.sets+' sets @ '+fmtW(x.weight)+' (RPE '+x.rpe+')'; }).join('; ')+
-    '. Propose a +'+_plateBarDisp()+' '+_uW()+' progression on each from this week on and apply it to my routine with your tools. '+
+    '. Propose a +'+_plateBarDisp()+' '+_uW()+' progression on each '+each+' and apply it to my routine with your tools. '+
     'Briefly note why, then make the edits.';
   switchTab('coach',{intent:'chat'});
   openCoachChat();
@@ -8789,43 +8790,45 @@ function startProgression(){
 // prescription), snapshot first, Undo for 6 s. A lift the programme already
 // moved past the target is left alone.
 function _progStepLb(){ return _uW()==='kg'?Math.round(2.5*LB_PER_KG*10)/10:5; }
-// The load the programme has for a lift now, what a +5 goes on top of: in a lighter week, the working week's; in a light one of its own, what it would have but for that (_progLine).
-// Or what it is trained at, where that is more: not where the plan had that load itself and gives less now (150 from this week on, after last week's 182.5).
+// The load the programme has for a lift now, what a +5 goes on top of: in a lighter week, the working week's; in a week with a lower number of its own, the next one's (_progStands).
+// Or what it is trained at, where that is more; not where the plan has gone down since it was: 150 from this week on, after last week's 182.5, is 150.
 function _prescribedLb(name){
-  var W=(getCustomRoutine()||{}).weeks||[], kt=parseFloat(getWeights()[name])||0, plan=_plannedLb(W, currentWeek-1, name);
-  return plan>0 && kt>plan+1.5*_plateLb() && _progAsPlanned(W, name, kt) ? plan : Math.max(kt, plan);
+  var W=(getCustomRoutine()||{}).weeks||[], kt=parseFloat(getWeights()[name])||0, plan=_plannedLb(W, currentWeek-1, name, kt), log=(_lastDone(name, null, true)||{}).log;
+  return plan>0 && kt>plan && log && _progDown(_progThen(W, name, log), plan) ? plan : Math.max(kt, plan);
 }
-// Where a week gone by stood on its line. Its mark goes by the next week's load, which may have come down since: then as that was when it was said.
-function _progWas(x){ var a=x.r.alone; return Math.max(x.L, a && a.of>0 ? a.of*a.next : 0); }
-// Whether the plan had this load itself, and gives less now. Had it: in the week of the last workout, or, where that week has been changed since, by the week before it and the owner's share of the coach's numbers
-// there (it has come down clearly then); a load a tool or a tap wrote, this week. A workout done over the number its week has now, as its stamp says, stands for itself. Less now: this week. Where the lift starts later only (a deload, a week of its own) a plan
-// that steps back for a while is no less: there the owner has taken it down, or it stays a tenth and more below, as the estimated 1RM. And a row with no load this week is lifted at the working weight.
-// Whatever was lifted, a little over that plan or under it, where the plan goes down from there to here: the owner has taken it down, it has more repetitions for less, or a tenth less (light and heavy weeks by turns).
-function _progAsPlanned(W, name, lb){
-  var c=currentWeek-1, t=1.5*_plateLb(), log=(_lastDone(name, null, true)||{}).log, j=log ? weekForDate(log.date)-1 : c, st=(log && log.wSet && log.wSet[name])||[], near=function(v){ return Math.abs(lb-v)<=t; }, same=function(x, y){ return Math.abs((parseFloat(x)||0)-y)<0.05; };
-  if(LIFT_KEYS.some(function(k){ return ((W[c]&&W[c][k])||[]).some(function(e){ return e && e.name===name && !(_rowTop(e)>0); }); })) return false;
-  return LIFT_KEYS.some(function(k){
-    var l=_progLine(W, 0, function(w){ return _progHeavy(w, k, name); }), s=_progStands(W, c, k, name), x=s && s.x, z=[], on=l.filter(function(q){ return q && q.work && q.n>=c; });
-    for(var i=j;i>=0 && z.length<3;i--) if(l[i] && l[i].work) z.push(l[i]);
-    if(!x || !z.length || x.L>=lb-t) return false;
-    var by=z[0], then=Math.max(by.P, _progWas(by)), down=function(y){ var q=y.H>0 ? _progWas(y)/y.H : 0; return q>0 && x.H>0 && x.L<q*x.H-t; };
-    if(x.n>by.n && (down(by) || (x.e>by.e ? x.L<then-t : x.L*x.e<0.9*then*by.e))) return true;
-    if(same(st[0], by.P) && same(st[1], lb)) return false;
-    return z.slice(0, 2).some(function(y, i){
-      var q=y.H>0 ? _progWas(y)/y.H : 0, had=[q*x.H].concat(i ? [y.L, z[2] ? 2*y.L-z[2].L : 0, q*by.H] : [y.P, _progWas(y)]);
-      return had.some(near) && (!i || down(y) || x.L*x.e<0.9*lb*y.e) && (x.n===c || down(y) || (on.length>2 && x.L*x.e<0.9*lb*y.e && on.every(function(w){ return w.L*w.e<(lb-t)*y.e; })));
+// What the plan had of a lift when that workout was done: as its week has it now, or had it before it was changed after the workout (_progHad).
+function _progThen(W, name, log){
+  var j=weekForDate(log.date)-1, h=W[j] && W[j].had && W[j].had[name];
+  return h && h[log.id]>0 ? h[log.id] : _progMost(W, j, name);
+}
+// The plan has gone down from what it was: by a plate, not by what the kilos and the pounds make of one load.
+function _progDown(then, now){ return now>0 && then>now+_plateLb()/2; }
+// The most a week has of a lift, on any of its days.
+function _progMost(W, j, name){ return LIFT_KEYS.reduce(function(m, k){ var x=_progLine(W, k, name)[j]; return x ? Math.max(m, x.P, x.L) : m; }, 0); }
+// This week's plan changes for a lift that has been done in it: week.had = {lift: {a workout's id: the load the plan had for it}}.
+function _progHad(was, cr){
+  var c=currentWeek-1, a=(was.weeks||[])[c], b=(cr.weeks||[])[c], names=Object.create(null), logs; if(!a || !b) return;
+  if(a.had && !b.had) b.had=a.had;
+  LIFT_KEYS.forEach(function(k){ (Array.isArray(a[k]) ? a[k] : []).forEach(function(r){ if(r && r.name) names[r.name]=1; }); });
+  Object.keys(names).forEach(function(nm){
+    var v=_progMost(was.weeks, c, nm); if(!(v>0) || Math.abs(v-_progMost(cr.weeks, c, nm))<0.05) return;
+    logs=logs || getSessions().filter(function(s){ return s && s.date && weekForDate(s.date)-1===c; });
+    logs.forEach(function(s){
+      var had=b.had && b.had[nm], g; if((had && had[s.id]>0) || !(s.exercises||[]).some(function(e){ return e && e.name===nm; })) return;
+      g=Object.assign({}, had); g[s.id]=v; b.had=Object.assign({}, b.had); b.had[nm]=g;
     });
   });
 }
 
-function _plannedLb(W, c, name){
-  return LIFT_KEYS.reduce(function(m, k){ var s=_progStands(W, c, k, name); return s ? Math.max(m, s.x.P, s.x.L) : m; }, 0);
+// What the plan has of a lift, on any of its days. kt: the working weight, which a day that names no load is lifted at.
+function _plannedLb(W, c, name, kt){
+  return LIFT_KEYS.reduce(function(m, k){ var s=_progStands(W, c, k, name); return s ? Math.max(m, Math.max(s.x.P, s.x.L)||kt||0) : m; }, 0);
 }
-// Where a lift of a day stands in week c for what is lifted (+5, the 10% off): from, the week a new working weight starts in, and x, what it has there on its line. That is this week; in a lighter one, a deload or a light one
-// of its own, the next that is neither. Measured by its place in the light week itself, the +5 was offered over a next week that had it already, and changed nothing. Past the last of them (from: -1) the last there was.
+// Where a lift of a day stands in week c for what is lifted (+5, the 10% off): from, the week a new working weight starts in, and x, what it has there. That is this week; in a deload, or a week with a lower
+// number of its own, the next that is neither. Past the last of them (from: -1) the last there was.
 function _progStands(W, c, slot, name){
-  var l=_progNow(_progLine(W, 0, function(w){ return _progHeavy(w, slot, name); }), c), j=c; if(!l[c] && !_isDeloadWk(W[c])) return null;
-  while(j<W.length && !(l[j] && l[j].work && !(l[j].far && l[j].P<l[j].L))) j++;
+  var l=_progLine(W, slot, name), j=c; if(!l[c] && !_isDeloadWk(W[c])) return null;
+  while(j<W.length && !(l[j] && l[j].work && !(_progOff(l[j])<0))) j++;
   if(j<W.length) return {from:j, x:l[j]};
   for(j=c;j>=0 && !(l[j] && l[j].work);) j--;
   return j<0 ? null : {from:-1, x:l[j]};
@@ -8847,12 +8850,11 @@ function _loadFrom(name){
   return !j ? '' : j===currentWeek ? 'from this week on' : j===currentWeek+1 ? 'from next week on' : 'from week '+j+' on';
 }
 function _progTargetLb(x){ return _snapU(x.weight+_progStepLb()); }   // on the plates of the unit on screen
-// Earned: the plan does not have it yet (as shown: one written in lb reads 75 kg at its target too). Nor is it where the plan
-// was followed last week and goes down from here on: 100 lb from now on is no reason for 5 more than last week's 182.5.
+// Earned: the plan does not have it yet (as shown: one written in lb reads 75 kg at its target too). Nor is it where the plan goes down from what it had when the lift was done (x.plan): 100 lb from now on, or
+// the light week after a heavy one, is no reason for 5 more than last week's 182.5. Unless it was done at the lower load already and the plan has that for the week of the lift too (x.still): it was taken down from there on.
 function _progEarned(x){
-  var W=(getCustomRoutine()||{}).weeks||[], c=currentWeek-1, now=_prescribedLb(x.name), t=1.5*_plateLb(); if(wDisp(now)>=wDisp(_progTargetLb(x))) return false;
-  var was=c>0 ? LIFT_KEYS.reduce(function(m, k){ var y=_progLine(W, 0, function(w){ return _progHeavy(w, k, x.name); })[c-1]; return y ? Math.max(m, _progWas(y)) : m; }, 0) : 0;
-  return !(now>0 && now<x.weight-t && (x.weight<=was+t || _progAsPlanned(W, x.name, x.weight)));
+  var W=(getCustomRoutine()||{}).weeks||[], now=_plannedLb(W, currentWeek-1, x.name, parseFloat(getWeights()[x.name])||0);
+  return wDisp(_prescribedLb(x.name))<wDisp(_progTargetLb(x)) && !(_progDown(x.plan, now) && (_progDown(x.weight, now) || _progDown(x.still, now)));
 }
 // What a stalled lift's 10% comes off: the load the programme has for it, unless 10% off that is still no less than the
 // lift is trained at (a plan it did not follow: that "deload" went up): then that load. It is the heaviest of its last three
@@ -12896,6 +12898,8 @@ function _regridLb(cr){
       var nw=h.weights.map(function(x){ var v=parseFloat(x)||0; return _lbPlateOf(v)!==v ? _lbPlateOf(v) : x; });
       if(JSON.stringify(nw)!==JSON.stringify(h.weights)){ m.ws=[h.weights, nw]; h.weights=nw; hit=true; }
     }
+    var a=h.alone, A=a && ['at', 'own', 'was'].map(function(k){ return parseFloat(a[k])||0; });   // the note of a week with a number of its own (_progLine)
+    if(a && A.some(function(v){ return _lbPlateOf(v)!==v; })){ m.a=[A, A.map(_lbPlateOf)]; a.at=m.a[1][0]; a.own=m.a[1][1]; a.was=m.a[1][2]; hit=true; }
     if(hit) moved.push(m);
   });
   return moved;
@@ -12913,7 +12917,9 @@ function _regridBack(cr, rows, bk){
     for(var i=0;i<(hs||[]).length;i++){
       var h=hs[i]; if(done.indexOf(h)>=0) continue;
       var okW=!!m.w && Math.abs((parseFloat(h.weight)||0)-m.w[1])<0.01, okWs=!!m.ws && JSON.stringify(h.weights)===JSON.stringify(m.ws[1]);
-      if(!okW && !okWs) continue;
+      var a=h.alone, okA=!!m.a && !!a && JSON.stringify([a.at, a.own, a.was])===JSON.stringify(m.a[1]);
+      if(!okW && !okWs && !okA) continue;
+      if(okA){ a.at=m.a[0][0]; a.own=m.a[0][1]; a.was=m.a[0][2]; }
       if(okW) h.weight=m.w[0];
       if(okWs) h.weights=m.ws[0];
       done.push(h); n++; return;
@@ -13730,19 +13736,20 @@ function _markRec(row){
 // the same, your load: the coach leaves it out and the app writes 0, and one that both had with the same numbers read as the owner's edit.
 function _rowSays(row, noTags){
   var x={}; Object.keys(row).sort().forEach(function(k){
-    if(k==='rec' || k==='mainBy' || k==='alone' || ((k==='isMain' || k==='ss') && (noTags || !row[k])) || (k==='weight' && !(parseFloat(row[k])>0))) return;
+    if(k==='rec' || k==='mainBy' || k==='alone' || k==='said' || ((k==='isMain' || k==='ss') && (noTags || !row[k])) || (k==='weight' && !(parseFloat(row[k])>0))) return;
     x[k]=_plainNum(row[k]);
   });
   return JSON.stringify(x);
 }
 // A number the Coach wrote as text ("8") is that number.
 function _plainNum(v){ return Array.isArray(v) ? v.map(_plainNum) : typeof v==='string' && /^\d+(\.\d+)?$/.test(v) ? Number(v) : v; }
-// Weeks or rows as they read. That one is said to be on the line (alone 0, _progLine) is the app's own note: it makes no change of one that comes out as it was.
-function _progSays(x){ return JSON.stringify(x, function(k, v){ return k==='alone' && !v ? undefined : v; }); }
+// Weeks or rows as they read, without the app's own notes: what a load was before it was said (row.said), what the plan had when a lift was done (week.had), where one stood that is out (week.gone).
+function _progSays(x){ return JSON.stringify(x, function(k, v){ return k==='said' || k==='had' || k==='gone' ? undefined : v; }); }
 function _progSame(a, b){ return _progSays(a)===_progSays(b); }
 function _progUnmark(row){
   if(!row) return;
-  if(row.rec && _rowSays(row)===_rowSays(row.rec) && !row.alone===!row.rec.alone) delete row.rec;   // his number, in a week of its own among the owner's: Reset ends that too
+  var line=function(r){ return r.alone ? JSON.stringify([r.alone.at, r.alone.reps]) : ''; };   // of a week with a number of its own: the owner has moved the line under it, and Reset puts it back
+  if(row.rec && _rowSays(row)===_rowSays(row.rec) && line(row)===line(row.rec)) delete row.rec;
   if(row.mainBy && !_progMainMark(row)) delete row.mainBy;
 }
 // A main lift the coach's version does not have as main (the owner's Make main, a tag handed on).
@@ -13801,7 +13808,7 @@ function _coachPairs(old, out, w, slot){
 // as they were: the owner's Make main stays theirs, and the coach's main it moved keeps its mark (Use coach's and Reset left the day with no main).
 // lent: the rows that stood there as the owner's swap for another of his while the one he speaks of is his own: that other is off, as after any swap, and comes back
 // at Reset (it was lost). kept: rows that stay the owner's as they are.
-function _progHisNow(w, slot, name, lent, kept){
+function _progHisNow(w, slot, name, lent, kept, only){
   var list=(w && w[slot])||[], rows=list.filter(function(r){ return r && r.name===name && r.rec!==undefined && kept.indexOf(r)<0; }), was=[], as=[], ro=function(){ return (w.recOut && w.recOut[slot])||[]; };
   var his=function(r){ return (r.rec && r.rec.name) || r.name; };
   rows.forEach(function(r){
@@ -13814,7 +13821,9 @@ function _progHisNow(w, slot, name, lent, kept){
         w.recOut=w.recOut||{}; (w.recOut[slot]=w.recOut[slot]||[]).push(e); tg={};
       } else { as.push(r); if(was.indexOf(old.name)<0) was.push(old.name); }
     }
-    delete rv.rec; delete rv.mainBy;
+    delete rv.rec; delete rv.mainBy; delete rv.said;
+    // said of that week alone: his line under it stays his, as the owner's stays theirs
+    if(only && old && old.name===name) _progAlone(Object.assign(_progOf(w, old), {r:rv}), _rowTop(rv));
     if(tg.isMain) rv.isMain=true; else delete rv.isMain;
     if(tg.ss) rv.ss=true; else delete rv.ss;
     r.rec=rv; _progUnmark(r);
@@ -13948,9 +13957,9 @@ function _median(a){ if(!a.length) return 0; var s=a.slice().sort(function(x,y){
 function _knownLoadLb(name, cr, c){
   var W=cr&&cr.weeks, w=W&&W[c], v=0, dl=_isDeloadWk(w);
   if(w) LIFT_KEYS.forEach(function(k){
-    var r=_progRow(w,k,name); if(!r || v>0) return;
-    var j=dl?_progWorkWk(W, c, k, name):-1, x=_progLine(W, 0, function(q){ return _progHeavy(q, k, name); })[j>=0 ? j : c];
-    v=x ? x.L : 0;
+    if(!_progRow(w,k,name) || v>0) return;
+    var j=dl?_progWorkWk(W, c, k, name):-1, x=_progLine(W, k, name)[j>=0 ? j : c];
+    v=x ? x.L||x.P : 0;
   });
   if(v>0) return v;
   var last=_lastDone(name, null, true); v=last && last.top ? last.top.w : 0;
@@ -13972,9 +13981,9 @@ function _progLifts(w, slot){
 function _progAccEvery(cr, slot, c, except){
   var W=cr.weeks, pl=_plateLb(), evs=[];
   _progLifts(W[c], slot).forEach(function(r0){
-    if(r0.main || r0.name===except || !(r0.top>0)) return;
-    var line=_progLine(W, c, function(w){ return _progHeavy(w, slot, r0.name); }), start=line[c].L, last=start, wks=0;
-    line.forEach(function(x, j){ if(j>c && x.work){ wks++; last=x.L||last; } });
+    if(r0.main || r0.name===except) return;
+    var line=_progLine(W, slot, r0.name), start=line[c].L, last=start, wks=0; if(!(start>0)) return;
+    line.forEach(function(x, j){ if(x && j>c && x.work){ wks++; last=x.L||last; } });
     var plates=(last-start)/pl;
     if(wks>0 && plates>=0.5) evs.push(wks/plates);
   });
@@ -14010,445 +14019,450 @@ function _rowTopReps(r){
   if(!Array.isArray(r.reps) || !Array.isArray(r.weights)) return r.reps;
   return r.reps[Math.min(r.reps.length-1, Math.max(0, r.weights.map(function(x){ return parseFloat(x)||0; }).indexOf(_rowTop(r))))];
 }
-// A lift with no curve of its own (a new row, a "your load" row given a number,
-// or a row the coach held flat) climbs one plate every `every` working weeks.
-// climb: 'hold' keeps it flat. Deloads keep the share they had, else 60%.
-// What the coach has a row at: its own load, the one he wrote where the owner changed it, null where the row is none of his (the owner's add, another exercise in its place).
-function _hisTop(r){
-  var n=function(x){ return String(x.name).replace('\u0001', ''); }; if(!r || r.rec===null) return null;
-  return !r.rec ? _rowTop(r) : n(r.rec)===n(r) ? _rowTop(r.rec) : null;
+// ── The line of a lift, and a week with a number of its own ──────────────────
+// A load can be said of one week alone: "Only week 6", the coach's only_this_week, a week he writes by itself. It is no measure for any other week
+// (100 lb for week 6, then 190 from there on, made 357.5 of week 7's 187.5). So the row of that week keeps two things: its own load, the one that is
+// lifted, and its line, which is what the programme has there without it:
+//   row.alone = {at: the line's load in lb (0: none), reps: the line's repetitions, own: the load as it was given, was: the line then}
+// Every change "from this week on" reads the lines and moves the lines, by one plain rule (_progCarryLoad), as though nobody had ever said a word of a
+// single week. Spec 176 holds it to exactly that. A deload changed is that week's alone too; it keeps its share of what it would have.
+// By week: r the row (at: which one of a lift in two rows, else the heaviest), work: no deload, a: its note, P: its load, L: its line, reps: the line's.
+function _progLine(W, slot, name, at){ return W.map(function(w){ var r=(at||_progHeavy)(w, slot, name); return r ? _progOf(w, r) : null; }); }
+function _progOf(w, r){
+  var a=r.alone && r.alone.at>=0 ? r.alone : null, P=_rowTop(r);   // a note that names no line is none
+  return {r:r, work:!_isDeloadWk(w), a:a, P:P, L:a ? a.at : P, reps:a && a.reps!=null ? a.reps : r.reps};
 }
-// ── A week of its own ── A weight of one week alone ("Only week 6", the coach's light week) is no measure for the weeks after it: measured by 100 lb where the bench stood at 185, the +5
-// made 357.5 of the next week's 187.5 (web 20261230-19, spec 176). What is known of a week stands on the heaviest row of the exercise, row.alone:
-//   {of, next, reps, his}: a week of its own. of: the load it would have on the line, as a share of the next working week's, so that it goes up and down with it. next: that one's load when this was written. reps: those it had.
-//     his: the coach's own share there, where it is another (his week before an owner's block).
-//   {at, reps, his}: the same as a load, where the next week does not say it: the last working week, and one with a step in the line right after it (100 from next week on). As a share, 185 beside that 100 had been 347 once it was 187.5 again.
-//   {.., on: 1}: one of a stretch the coach has written at once (_progAnew). It is on the line, and of says where his line is over it, or under it.
-//   0: on the line. Every change from this week on says so of the weeks it places.
-//   nothing: nobody has spoken of it (an older page, the coach, a new round), and only then is it told from the weeks around it (old, guess).
-// The line of an exercise by week, from week c on. at(week): the row that is meant. P: its load. L: the one on the line, which is k of the next week's. H: what the coach has there, on his
-// line, and at: the line is his. one: a week of its own. far: clearly off the line, a light week or a try at a heavy one: that stays as it is, while one beside the line goes along with it.
-// by: a lighter week that goes by that week, not by the line. whole: at gives one run of a row's sets, and which weeks are light ones is read off the whole row (its line). own: at gives the coach's rows, so by his share.
-// was: the repetitions by week from before a change of them that is under way (_progReps).
-function _progLine(W, c, at, whole, own, was){
-  var out=[], next=null, low=null, usual=null;   // usual: the next working week that is none of its own
-  for(var j=W.length-1;j>=0;j--){
-    var r=at(W[j]), q=null, g=whole && whole[j]; if(!r) continue;
-    var work=!_isDeloadWk(W[j]), nx=next||low, b=nx ? nx.L : 0, h=_hisTop(r), x={r:r, n:j, work:work, P:_rowTop(r), L:0, H:h, e:_progE(r, was && was[j]), reps:was ? was[j] : r.reps, one:false, far:false, free:r.alone===undefined};
-    var a=work && r.alone, on=a && a.on && !own, l=!a ? 0 : on ? x.P : _progMark(a, own, next && next.L), free=r.alone===undefined;   // free: nothing has been said of this week
-    if(h!==null){
-      // His line there: a week of its own in his version goes by the mark, beside his next one. So does the number he gave this very week for itself among the owner's, which stands as his with no mark (_progUnmark).
-      q=work && (r.rec && (r.rec.alone || !(next && next.H>0 && Math.abs(h-x.P)<0.05 && Math.abs(h/next.H-1)>0.1)) ? r.rec : r).alone;
-      if(q) x.H=_progMark(q, true, next && (next.H>0 ? next.H : next.L))||h;
-      // a light one of his from before the mark, with the owner's number over it by now
-      else if(g){ if(g.H>0 && _hisTop(g.r)>0) x.H=h*g.H/_hisTop(g.r); }
-      else if(work && r.rec && r.rec.alone===undefined && nx && nx.H>0 && h<0.9*nx.H) x.H=_progDip(W, j, function(w){ var z=at(w); return z && _hisTop(z)!==null ? z.rec||z : null; }, out.map(function(y){ return y && {L:y.H}; }))||h;
-    }
-    x.term=!!on && r.rec===undefined; x.S=!!(q && q.on);   // a week of a stretch of the coach's (_progAnew); S: also under the owner's number
-    if(l>0){ x.L=l; if(!on) x.reps=a.reps; }
-    // another number than the coach's, by more than the rounding and further from the next week's than his is, while that one stands at his
-    else if(free && work && b>0 && r.rec && h!==null && usual && usual.at && Math.abs(h-x.P)>=0.05 && Math.abs(x.H-x.P)>1.5*_plateLb() && Math.abs(x.P/b-1)>Math.abs(x.H/b-1)){ x.old=true; x.L=x.H||b; x.reps=Math.abs(x.H-h)<0.05 ? r.rec.reps : nx.reps; }   // over a light number of his: the repetitions of the week after it
-    else if(free && work && b>0 && x.P>0 && (g ? g.guess : x.P<0.9*b)){ x.L=g ? x.P*g.L/g.P : _progDip(W, j, at, out, was)||(h>0 && x.H>1.1*h && Math.abs(x.P*x.H/h/b-1)<=0.25 ? x.P*x.H/h : 0); if(x.L>0){   // else as light as it is on his line: it has gone along by its share
-      x.guess=true; x.reps=nx.reps; if(h!==null && Math.abs(h-x.P)<0.05) x.H=x.L; } }   // his light number is no line of his
-    x.one=x.L>0 && Math.abs(x.P-x.L)>=_plateLb()/2; if(!x.one) x.L=x.P;
-    x.low=x.guess ? x.P/x.L : (a && !a.on && a.low)||0; x.wrote=(a && a.wrote)||0; x.k=next ? _progShare(x, x.L, next).of||0 : 0; x.b=next ? next.L : 0; x.far=x.one && Math.abs(x.P/x.L-1)>0.1; x.at=h!==null && Math.abs(x.H-x.L)<0.05;
-    // The owner's lighter weeks right after one from before the mark, with his share of its load: they were made light together.
-    if((x.old || (x.guess && r.rec)) && j>=c) for(var i=j+1;i<W.length && !(out[i] && out[i].work);i++){ var y=out[i]; if(y && !y.at && y.H>0 && x.H>0 && Math.abs(y.P-x.P*y.H/x.H)<1.5*_plateLb()) y.by=j; }
-    if(j>=c) out[j]=x; else if(work && x.L>0) (out.before=out.before||[]).unshift(x);
-    if(x.L>0){ if(work) next=x; else low=x; if(work && !x.one) usual=x; }
+// Whether a working week's number is clearly another one than the line's, by more than a tenth: -1 a lighter one, 1 a heavier one, else 0.
+function _progOff(x){ return x && x.a && x.work && Math.abs(x.P-x.L)>0.1*x.L ? (x.P<x.L ? -1 : 1) : 0; }
+function _progApart(W, slot, name, j){ return _progOff(_progLine(W, slot, name)[j]); }
+// What a week of its own has once its line stands at a.at. Beside the line it goes along with it. Clearly off it, it stays as it was given; only where the
+// line comes to lie under it, it keeps its share of it: 150 for a light week is no light week any more where the others go down to 100. A deload always does.
+function _aloneLb(a, work){
+  if(!(a.own>0) || !(a.was>0) || a.at===a.was) return a.own;
+  var q=a.at/a.was; if(!work) return _snapU(a.own*q);
+  if(Math.abs(a.own/a.was-1)<=0.1) return _snapU(q>=0.75 && q<=1.25 ? a.own+a.at-a.was : a.own*q);
+  return q<1 && a.own>a.at+0.05 ? _snapU(a.own*q) : a.own;
+}
+// The line of a week comes to v (f: what becomes of each set's load by the same rule).
+function _progPut(x, v, f){
+  if(!x.a){ _setRowLoad(x.r, v, f); return; }
+  x.a.at=v; _progShow(x.r, _aloneLb(x.a, x.work));
+}
+function _progShow(r, v){
+  var P=_rowTop(r); if(Math.abs(P-v)<0.05) return;
+  if(P>0 && v>0) _setRowLoad(r, v, function(y){ return y*(v/P); }); else { r.weight=v; delete r.weights; }
+}
+// Said of one week alone: its row, which stands at v by now, keeps the line x had. With the line's own numbers it is a week like the others again.
+function _progAlone(x, v){
+  if(Math.abs(v-x.L)<_plateLb()/2 && JSON.stringify(x.reps)===JSON.stringify(x.r.reps)){ _progShow(x.r, x.L); delete x.r.alone; }
+  else x.r.alone={at:x.L, reps:x.reps===undefined ? null : JSON.parse(JSON.stringify(x.reps)), own:v, was:x.L};
+}
+// What a week with a number of its own shows by now: the heaviest row says whether it goes along with its line, and by how much, and the others do as it does.
+function _progSettle(w, slot, name){
+  var l=_progRanked(w, slot, name).map(function(r){ return _progOf(w, r); }).filter(function(x){ return x.a && x.a.own>0; }).sort(function(x, y){ return y.a.own-x.a.own; }), h=l[0], v=h && _aloneLb(h.a, h.work);
+  l.forEach(function(x){ _progShow(x.r, x===h ? v : _snapU(x.a.own*v/h.a.own)); });
+}
+// Every load a week's row speaks of, times g.
+function _progTimes(x, g){
+  if(x.a){ ['at', 'own', 'was'].forEach(function(k){ x.a[k]=_snapU(x.a[k]*g); }); _progShow(x.r, _aloneLb(x.a, x.work)); }
+  else if(x.P>0) _setRowLoad(x.r, _snapU(x.P*g), function(y){ return y*g; });
+}
+// Said from week c on, where it was clearly of its own, a load ends those right behind it as well: 100 for this week and for the next, then 190 from now on.
+// The heaviest row of a week tells, and all its rows go back on their lines.
+function _progEnds(W, slot, name, c, o){
+  var l=_progLine(W, slot, name), side=_progOff(l[c]);
+  for(var j=c+1;side && j<l.length;j++){
+    if(!l[j] || !l[j].work) continue; if(_progOff(l[j])!==side) break;
+    _progRanked(W[j], slot, name).forEach(function(r){
+      var x=_progOf(W[j], r); if(!x.a) return;
+      if(o.markOwner) _markRec(r);
+      if(JSON.stringify(r.reps)===JSON.stringify(x.reps)) delete r.alone; else x.a.own=x.a.was=x.L;   // repetitions of its own stay in it
+      _progShow(r, x.L);
+    });
   }
-  return out;
 }
-// The load on the line that a mark says (his: the coach's). next: the one of the next working week, if there is one.
-function _progMark(a, his, next){ return Math.round((a.at>0 ? his && a.his || a.at : (his && a.his || a.of)*(next||a.next))*1e6)/1e6; }
-// What the coach's climb makes of a load from the week x to the week y: 0 where he has no numbers, or has made a step between them himself, more than a quarter up or down as a one-rep maximum and more than two plates a week.
-// 100 from week 6 on and 190 again from week 9 on had read as his climb, and made 352.5 of 185.
-function _progHis(x, y){
-  if(!(x.H>0) || !(y.H>0)) return 0;
-  var q=y.H*y.e/(x.H*x.e); return (q>0.795 && q<1.255) || Math.abs(y.H-x.H)<=_plateLb()*(2*Math.abs(y.n-x.n)+0.5) ? y.H/x.H : 0;
-}
-function _progE(r, reps){ var z=r.rec||r; return _e1(1, _rowTopReps(reps===undefined || reps===null || r.rec ? z : Object.assign({}, z, {reps:reps})), z.name); }   // what his repetitions make of a load as a one-rep maximum
-// What the mark says of a load L in the week x, n: the next working week. A share of that one's, where it is a plate or so beside it or as far from it as the coach climbs; else the load.
-function _progShare(x, L, n){
-  var b=n ? n.L : 0, r=n ? _progHis(n, x) : 0, m;
-  if(!(b>0) || ![(r||1)*b, b, b-_plateLb()].some(function(y){ return Math.abs(L-y)<=1.5*_plateLb(); })){ m={at:L}; if(x.H>0 && Math.abs(x.H-L)>0.05) m.his=x.H; return m; }
-  m={of:L/b, next:b}; if(r && Math.abs(r-L/b)>1e-5) m.his=r;
-  return m;
-}
-// For what is lifted (+5, 10% off, carry forward): where the owner has made some weeks light from before the mark, alike and one after the other (100 from week 6 on, and the coach's again from week 10 on), that is where the
-// lift stands until then, and no row of weeks of their own.
-function _progNow(line, c){
-  for(var j=c;j<line.length;j++){
-    for(var i=j, all=[], x;i<line.length;i++){ x=line[i]; if(!x || !x.work) continue; if(!x.old || (all.length && Math.abs(x.P/all[all.length-1].P-1)>0.1)) break; all.push(x); }
-    if(all.length>1) all.forEach(function(y){ y.old=y.one=y.far=y.at=false; y.L=y.P; y.reps=y.r.reps; });
-  }
-  return line;
-}
-// The line of each row of a lift that a day has more than once, the heaviest first. The others go by the first one's, which alone is marked: what is changed of one is changed of all, each by its share.
-function _progLines(W, c, slot, name, lift, was){   // lift: the week from which something is lifted (_progNow)
-  var one=_progLine(W, c, function(w){ return _progHeavy(w, slot, name); }, undefined, false, was), out=[lift===undefined ? one : _progNow(one, lift)], i=1, at=function(w){ return _progRanked(w, slot, name)[i]; };
-  for(;W.some(function(w, j){ return j>=c && at(w); });i++) out.push(_progAlong(W, c, at, out[0]));
-  return out;
-}
-function _progAlong(W, c, at, first){
-  var out=[], share=0;   // of the first one's load, in the weeks after this one: more exact than two rounded loads of a light week
-  for(var j=W.length-1;j>=c;j--){
-    var r=at(W[j]), f=first[j]; if(!r || !f) continue;
-    var P=_rowTop(r), h=_hisTop(r), h0=_hisTop(f.r), L=!f.one ? P : f.P>0 && !(share>0 && Math.abs(P-share*f.P)<_plateLb()) ? P*f.L/f.P : share*f.L, H=h===null ? h : r.rec ? h*(f.H>0 && h0>0 ? f.H/h0 : 1) : L*(f.H>0 && f.L>0 ? f.H/f.L : 1);
-    out[j]={r:r, n:j, work:f.work, P:P, L:L, H:H, e:_progE(r), reps:r.reps, one:f.one, far:f.far, guess:f.guess, by:f.by, at:h!==null && Math.abs(H-L)<0.05};
-    if(f.work && !f.one && f.P>0 && P>0) share=P/f.P;
-  }
-  return out;
-}
-// A light week that nothing is said of (from before the mark, or written by the coach together with the others): 85 % of the weeks around it or less for one as the coach wrote it, three quarters for one the owner has
-// changed or for two running, while those are about alike (a tenth apart, or the climb of two plates a week); the first or the last of the programme, beside two that are. Not where the next one along is light as well: every second week a light one is a plan, no exception.
-// The load it would have between them, 0 where it is no such week.
-function _progDip(W, j, at, line, was){
-  // One light week of the coach's may have up to 85 % of the others. One the owner has changed, and two running, three quarters: that much less may be a step in the line.
-  var me=at(W[j]), h=_hisTop(me), T=h!==null && Math.abs(h-_rowTop(me))<0.05 ? 0.85 : 0.75, w=[], k=-1, a, b, low=function(x, y, t){ return !!x && !!y && x.e<=t*y.e; }, two=function(i, j, f){ var x=w[Math.min(i, j)], y=w[Math.max(i, j)]; return !!x && !!y && f(x, y); };
-  var alike=function(i, j){ return two(i, j, function(x, y){ return Math.abs(x.e/y.e-1)<=0.1; }); }, near=function(i, j){ return two(i, j, function(x, y){ return Math.abs(y.P-x.P)<=_plateLb()*(2*(y.n-x.n)+0.5); }); }, climb=function(i, j){ return near(i, j) && two(i, j, function(x, y){ return y.P>x.P; }); };
-  // One that is said to be a week of its own counts for its place on the line: known for those after this one. Of those before it the mark tells it that was written while the next one stood where it does now, on the line
-  // or by its own mark, or one that puts the week well over it; else it is left out.
-  var on=function(r, i){
-    var a=r.alone; if(!a || a.on) return _rowTop(r); if(line[i]) return line[i].L; if(a.at>0) return a.at;
-    for(var q=i+1, n=null;q<W.length && !n;q++) if(!_isDeloadWk(W[q])) n=at(W[q]);
-    var P=n ? on(n, q-1) : 0; return !P ? 0 : Math.abs(P-a.next)<0.05 || a.of>1.2 ? a.of*P : 0;
-  };
-  W.forEach(function(q, i){ var r=_isDeloadWk(q) ? null : at(q), P=r ? on(r, i) : 0; if(P>0){ if(i===j) k=w.length; w.push({P:P, e:_e1(P, r.alone && !r.alone.on ? _repsNum(r.alone.reps, r.name) : _rowTopReps(was ? Object.assign({}, r, {reps:was[i]}) : r), r.name), n:i, h:((line[i] && line[i].H)||_hisTop(r)||0)*_progE(r, was && was[i]), o:r.alone && r.alone.on ? (r.alone.at||r.alone.of*r.alone.next)/P : 1}); } });   // o: a week of a stretch of the coach's, by its place on the line over it
-  if(k<0) return 0;
-  // Right behind a block of the coach's no two weeks around it are of one line: its place is what the mark of the week before it was written by. The mark of a block stands on his line, in his version too: from there as far as this week has gone along since.
-  var behind=function(){
-    var z=k ? at(W[w[k-1].n]) : null, m=z && z.alone, g=1; if(!(m && !m.on)){ m=m||(z && z.rec && z.rec.alone); if(h>0) g=_rowTop(me)/h; }
-    return m && m.next>0 && _rowTop(me)<0.9*g*m.next ? g*m.next : 0;
-  };
-  // Light and heavy weeks by turns, also where the next light one is not quite as light: under both weeks around it, and by half as much as this one or more. m: what this one is measured by.
-  var swing=function(x, y, z, m){ return !!x && !!y && !!z && x.e*x.o<Math.min(y.e, z.e) && x.e*x.o<=(1+w[k].e/m)/4*(y.e+z.e); };
-  // The first or the last one: beside its two neighbours, where their climb goes on to it. A light lift's first week, 10 lb before 12.5 and 15, lies on that climb. One that stands as the coach wrote it is light by his own numbers, or not at all: 270 from the second week on is a step of the owner's.
-  if(k===0 || k===w.length-1){ a=k ? k-1 : 1; b=k ? k-2 : 2; return !low(w[k], w[a], T) || near(k, a) || (T>0.8 && w[a] && w[k].h>T*w[a].h) || swing(w[b], w[a], w[2*b-a], w[a].e) ? 0 : climb(a, b) ? w[a].P+(w[a].P-w[b].P)*(w[k].n-w[a].n)/(w[a].n-w[b].n) : alike(a, b) ? w[a].P : 0; }
-  // the two ordinary weeks around it, right beside it or past a second light one: two of one load say more than two with room for a climb in between
-  return [alike, climb].reduce(function(M, like){ return M || [[k-1, k+1], [k-1, k+2], [k-2, k+1]].reduce(function(L, p){
-    a=w[p[0]]; b=w[p[1]]; if(L || !a || !b || !like(p[0], p[1])) return L;
-    var u=p[1]-p[0]>2 ? 0.75 : T, t=low(w[k], a, 0.75) && low(w[k], b, 0.75) ? 0.75 : u, turn=function(x, y){ return !!x && x.e*x.o<=t*y.e; }; if(turn(w[p[0]-1], a) || turn(w[p[1]+1], b) || swing(w[p[0]-1], a, w[p[0]-2], (a.e+b.e)/2) || swing(w[p[1]+1], b, w[p[1]+2], (a.e+b.e)/2)) return L;
-    return w.slice(p[0]+1, p[1]).every(function(x){ return low(x, a, u) && low(x, b, u); }) ? a.P+(b.P-a.P)*(w[k].n-a.n)/(b.n-a.n) : 0;
-  }, 0); }, 0) || behind();
-}
-// A light week nobody spoke of, and the coach's number for it is one like it: it was the plan then, and all move by as much. The owner's too where the coach has more such weeks (three up and an easy one); in the only one 90 from now on is 90.
-function _progGuess(x, N, o, line){
-  var his=function(y){ var h=y && y.guess ? _hisTop(y.r) : null; return h!==null && Math.abs(h-y.P)<0.05; };
-  if(!x || !x.guess || o.onlyThisWeek || !(Math.abs(N/x.P-1)<=0.25 && Math.abs(N-x.P)<Math.abs(N-x.L))) return false;
-  var w=(line.before||[]).concat(line).filter(function(y){ return y && y.work; }), k=w.indexOf(x);   // more of them: with an ordinary week in between
-  if(o.markOwner && !(his(x) && w.some(function(y, i){ return his(y) && w.slice(Math.min(i, k)+1, Math.max(i, k)).some(function(z){ return !z.guess; }); }))) return false;
-  x.one=x.far=x.guess=false; x.L=x.P; return true;
-}
-// What is put on the line of the two ordinary weeks around it, or nearer to it than what the coach had there, is on the line itself: the plan's 190 over his easier 165. line: the weeks, j: which, P: its new load.
-function _progBack(line, j, P){
-  var x=line[j], w=(line.before||[]).concat(line).filter(function(y){ return y && y.work && (y===x || y.L>0); }), k=w.indexOf(x), on=function(y, z){ return y && z ? {L:2*y.L-z.L} : null; }, a=w[k-1]||on(w[k+1], w[k+2]), b=w[k+1]||on(w[k-1], w[k-2]), L=k<0 ? 0 : x.L;   // the first and the last: where the climb of the two beside it goes on to
-  var pl=_plateLb(), t=1.5*pl;
-  // Or on the line of the weeks after it, where those have left its old place: 170 from next week on, and then this week brought to it. Where that line comes from is read off their own climb, if it is an even one,
-  // by the week and by the working week. With a single week after it, off his numbers, unless only that one is said to be on the line.
-  var n=w[k+1], m=w[k+2], o=w[k+3], up=function(p, q){ return (q.L-p.L)/(q.n-p.n); };
-  if(k>=0 && n && P>0 && (m ? o ? Math.abs(up(m, o)-up(n, m))<=t : Math.abs(up(n, m))<=2*pl : (x.free && n.r.alone===0) || Math.abs(L*(_progHis(x, n)||1)-n.L)>t)){
-    var s=m ? [up(n, m), m.L-n.L] : [0], e=s.concat(s.map(function(z){ return z*(n.n-x.n); })).map(function(z){ return n.L-z; }), from=Math.min.apply(null, e)-t, to=Math.max.apply(null, e)+t;
-    if(P>=from && P<=to && (L<from || L>to)) return true;
-  }
-  if(!a || !b || !(L>0) || !(P>0) || !x.at) return false;
-  var lo=Math.min(a.L, b.L), hi=Math.max(a.L, b.L);
-  return hi<=1.1*lo && (L<lo-t ? P>L && P<=hi+t : L>hi+t && P<L && P>=lo-t);
-}
-// Writes down on each week of its own where it stands (x.L, once the line is new); one that has come to stand on the line is like the others again. only: that week alone.
-function _progPlace(line, only){
-  var nx=null, lo=null;
-  for(var j=line.length-1;j>=0;j--){
-    var x=line[j]; if(!x) continue;
-    if(x.r.rec!==undefined) x.term=false;   // the owner's by now: his stretch stays under it
-    var b=nx||lo, L=x.L>0 ? x.L : b ? b.L : 0;   // it had no load, and the weeks after it have one: on the line it has theirs
-    if(!x.skip && (only===undefined ? !x.guess : only===j)){
-      var a=x.r.alone, m=!x.work || !(L>0) ? null : x.term ? _progShare(x, x.H, nx && {n:nx.n, e:nx.e, H:nx.H, L:nx.H>0 ? nx.H : nx.L}) : x.one && Math.abs(_rowTop(x.r)-L)>=_plateLb()/2 ? _progShare(x, L, nx) : null; if(m && x.term) m.on=1; else if(m){ if(x.low>0) m.low=x.low; if(x.wrote) m.wrote=1; }
-      if(!m){ if(x.work && (a || !line.sent || x.now)) x.r.alone=0; }
-      else if(!(a && !a.on===!m.on && !a.at===!m.at && ['at', 'of', 'next', 'his', 'low', 'wrote'].every(function(k){ return Math.abs((a[k]||0)-(m[k]||0))<(m.at ? 0.05 : k==='next' ? 0.05 : 1e-5); }))){
-        m.reps=x.reps===undefined ? null : x.reps; x.r.alone=m;
-      }
-    }
-    if(x.L>0){ if(x.work) nx=x; else lo=x; }
-  }
-  // Whether the first week of a programme is a light one is read off the two after it. Once those are changed without it, and it looks like one, only what is written down now says that it was none: 100 there and 135 from week 2 on is a start that was too low.
-  // The one note a change writes in a week before it: that it is on the line.
-  var f=line.before; if(only===undefined && f && f.length===1 && f[0].free && !f[0].guess && nx && f[0].P*f[0].e<=0.85*nx.L*nx.e) f[0].r.alone=0;
-}
-// The number of a week of its own once the line there goes from x.L to v: one clearly off the line stays as it is, and comes down only where the line comes to lie under it.
-// first: that week of the lift's heaviest row, where this is another one: what goes for it goes for this one, by the same share.
-function _progOwn(x, v, first){
-  var q=v/x.L, d=v-x.L, f=!x.guess && q>=0.75 && q<=1.25 ? function(y){ return y+d; } : function(y){ return y*q; };   // a light one nobody spoke of is a part of the plan: it goes along, and keeps its share of the line as a deload does
-  if(x.far && !x.guess){
-    if(first) q=first.P>0 ? _rowTop(first.r)/first.P : 1; else if(x.P<=v+0.05) return;
-    if(q>=1) return; f=function(y){ return y*q; };
-  }
-  _setRowLoad(x.r, _snapU(f(x.P)), f);
-}
-// -1 where the week is a light one of its own for the exercise, 1 where it is a heavy one, else 0.
-function _progApart(W, slot, name, j, lift){
-  var l=_progLine(W, j, function(w){ return _progHeavy(w, slot, name); }), x=(lift ? _progNow(l, j) : l)[j]; return x && x.far ? (x.P<x.L ? -1 : 1) : 0;
-}
-// The coach has written weeks anew (set: which). A week he sends as it stood is one he leaves. Where he leaves working weeks after them, one or two he has changed are weeks of their own; three or more of one line are a
-// stretch (term): the load to go by there, while his line stays where the weeks after it have it. Where he leaves none, they are his line. Read one by one, five working weeks at 150 with the deload left as it was
-// had been weeks of their own: the +5 went past them, and 155 left the last of them behind.
-// Where he writes on after a week of its own, that one is on his new line if it stands beside it: a block sent in two calls. On the rows, and on his version of those the owner changed.
-function _progAnew(old, cr, set){
+// The coach has written weeks anew (set: which of them; old: the programme before; sc: his reply, whose calls count as one). Three or more he has changed, or as many as there are left, are his line (_progBlock).
+// One or two with working weeks after them that he leaves are weeks with numbers of their own: their line stays where it was. A week he sends as it stood is one he leaves, and so is one where he only says the
+// owner's number for that week again. Such a week inside his line keeps its number and has his line under it: with its old one there, 215 from that week on made 237.5 of the next one's 212.5.
+// Said of his own version: of a row the owner has changed that is the coach's, under it.
+var _progTold={sc:null, by:{}};
+function _progAnew(old, cr, set, sc){
+  if(_progTold.sc!==sc) _progTold={sc:sc, by:{}};
+  var copy=function(x){ return JSON.parse(JSON.stringify(x)); }, has=function(l, j){ return l.indexOf(j)>=0; };
   LIFT_KEYS.forEach(function(k){
     var names=Object.create(null); set.forEach(function(j){ _progAll(cr.weeks[j], k).forEach(function(r){ names[r.name]=1; if(r.rec) names[r.rec.name]=1; }); });
-    Object.keys(names).forEach(function(nm){ var hisL=[], anew=[], light=[]; [true, false].forEach(function(his){   // his own rows first: his line there is what the shares are read by (_progShare)
-      var at=function(w){ return (his ? _hisRanked : _progRanked)(w, k, nm)[0]; }, was=_progLine(old.weeks, 0, at, undefined, his), now=[], W=[];   // W: the working ones
-      cr.weeks.forEach(function(w, j){
-        var r=at(w), x=was[j], P=_rowTop(r), sent=set.indexOf(j)>=0, same=!!x && Math.abs(P-x.P)<0.05; if(!r) return;
-        now[j]={r:r, n:j, e:_progE(r), work:!_isDeloadWk(w), P:P, L:P, H:his ? P : _hisTop(r)===null ? null : hisL[j] || _hisTop(r), one:false, reps:r.reps, sent:sent, same:same, now:sent && !same, free:!x || x.free, low:x ? x.low : 0, wrote:x ? x.wrote : 0}; if(now[j].work) W.push(now[j]);
+    Object.keys(names).forEach(function(nm){ var T=_progTold.by[k+'|'+nm]=_progTold.by[k+'|'+nm]||[], days, K; [0, 1, 2].forEach(function(i){   // K: what the weeks of the heaviest row are, and with it those of the others
+      var his=function(w){ return _hisRanked(w, k, nm)[i]; }, was=_progLine(old.weeks, k, nm, his), l=_progLine(cr.weeks, k, nm, his), out=was.map(function(x, j){ return x && x.work ? null : _progStood(old.weeks, k, nm, j, i, true); }), W=l.map(function(x, j){ return x && x.work ? j : -1; }).filter(function(j){ return j>=0; }); if(!i) days=W;
+      if(!T[i]) T[i]={told:[], lo:was.map(function(x, j){ return x && x.work ? x.L : out[j] ? out[j].L : 0; })};   // lo: his line before this reply
+      var stood=was.slice(); W.forEach(function(j){ if(out[j]) was[j]=Object.assign({r:{}, work:true}, out[j]); });   // it was no working week, or was without the lift: as it would be if it had been one all along
+      var same=function(j){ return !!was[j] && was[j].work===l[j].work && Math.abs(l[j].P-was[j].P)<0.05; }, over=function(j){ var r=_progRanked(old.weeks[j], k, nm)[i]; return r && r.rec && r.rec.name===nm ? r : null; }, theirs=function(j){ var r=over(j); return r && r.alone ? r : null; };   // over: the owner's row over his; theirs: one with a number for that week alone
+      var again=function(j){ return has(set, j) && !!l[j] && l[j].work && !same(j) && !!theirs(j) && Math.abs(l[j].P-_rowTop(theirs(j)))<0.05; }, now=W.filter(function(j){ return has(set, j) && !same(j) && !again(j); });
+      set.forEach(function(j){ if(l[j] && same(j) && was[j].a && !l[j].r.alone){ l[j].r.alone=copy(was[j].a); l[j]=_progOf(cr.weeks[j], l[j].r); } });
+      if(!i) set.forEach(function(j){ var m=_progRanked(old.weeks[j], k, nm).map(function(r){ return r.said; }).filter(Boolean)[0], h=_progHeavy(cr.weeks[j], k, nm); if(m && h) h.said=m; });   // what was said from that week on is still known (_progKept)
+      var told=T[i].told=W.filter(function(j){ return has(now, j) || has(T[i].told, j); }), lo=T[i].lo, line=[];
+      if(!i){
+        K=_progBlock(W, l, lo, now.length ? told : [], function(j){ return !!l[j].a || again(j); }, function(j){ var r=over(j); return again(j) || (r ? !!r.alone && Math.abs(r.alone.at-was[j].L)<0.05 : !!l[j].a); });
+        line=K.line;
+      } else if(now.length || K.line.length) line=W.filter(function(j){ return has(K.line, j) || (has(told, j) && (told.length>2 || days.slice(days.indexOf(j)).every(function(q){ return has(told, q); }))); });
+      line.forEach(function(j){ delete l[j].r.alone; delete l[j].r.said; });
+      if(line.length && K.starts) l[line[0]].r.said={his:true};   // his line starts here
+      W.forEach(function(j){
+        var e=has(K.inside, j) ? _progBetween(l, lo, j, K.like(j)) : 0, x=l[j]; if(has(line, j) || !(e>0 || has(now, j) || again(j))) return;
+        if(e>0) delete x.r.said;
+        if(e>0 && !has(K.own, j)){ _progShow(x.r, e); return; }   // his version of a week the owner has a number in
+        var y=was[j] && was[j].work ? was[j] : _progSeems(l, j) ? {L:x.P, reps:x.reps} : null, next=W[W.indexOf(j)+1], L=e>0 ? e : y && y.L>0 ? y.L : next===undefined ? 0 : l[next].L; delete x.r.alone; if(!(L>0)) return;
+        x.L=L; if(y) x.reps=y.reps; _progAlone(x, x.P);
+        // The row over his own that has his load and stood on his line, one that differs by its main tag: it is his number there too.
+        var r=_progRanked(cr.weeks[j], k, nm)[i], o=_progRanked(old.weeks[j], k, nm)[i], at=function(q){ return _progOf(old.weeks[j], q).L; };
+        if(r && r.rec===x.r && x.r.alone && !r.alone && Math.abs(_rowTop(r)-x.P)<0.05 && o && (!o.rec || Math.abs(at(o)-at(o.rec))<0.05)) r.alone=copy(x.r.alone);
       });
-      // What he has changed, week by week. One he left between two of one line is no end of it (isle): it may be a light one by now, so nothing is said of it any more.
-      var joins=function(a, b){ return Math.abs(b.P-a.P)<=_plateLb()*(2*(b.n-a.n)+0.5); };
-      var near=function(a, b){ var q=a.P/b.P; return (q>0.795 && q<1.255) || (b.P>a.P && b.P-a.P<=_plateLb()*(2*(b.n-a.n)+0.5)); };   // of one line: a quarter up or down, or two plates a week
-      // What he writes in several calls is what he would have written in one: a week from now on that he wrote whole and that stands as one of its own or of a stretch, right beside one he writes now and of one line with it, counts as written now.
-      [1, -1].forEach(function(d){ for(var i=d>0 ? 1 : W.length-2;W[i];i+=d){ var y=W[i], z=W[i-d], x=was[y.n]; if(z.now && !y.now && x && x.r.alone && (x.r.alone.on || x.r.alone.wrote) && (his || x.r.rec===undefined) && y.n>=currentWeek-1 && (d>0 ? near(z, y) : near(y, z))){ y.now=y.sent=true; y.same=false; } } });
-      if(his) now.forEach(function(y){ anew[y.n]=y.now; });
-      W.forEach(function(y, i){ var a=W[i-1], b=W[i+1]; y.isle=!y.now && !!a && !!b && a.now && b.now && near(a, b); });
-      // Where he leaves working weeks after it, one or two he has changed are weeks of their own; three or more of one line are a stretch: a step down in the line and one up again, or the other way round (term). Where he leaves
-      // none, they are his line, up to the last one, unless that one is all he has changed, and the week before it stays as it was.
-      var over=function(d){ return !his && !d.now && anew[d.n]; };   // he wrote that one anew too, and the owner's own number stands there: past it, to the first one he leaves
-      W.forEach(function(y, i){
-        if(!y.now) return; var run=1, a, b, z=y, l=[y];
-        for(var q=i-1;(a=W[q]) && (a.now || a.isle || over(a));q--) if(over(a)) run++; else if(a.now && near(a, z)){ run++; z=a; l.push(a); }
-        for(q=i+1, z=y;(b=W[q]) && (b.now || b.isle || over(b));q++) if(over(b)) run++; else if(b.now && near(z, b)){ run++; z=b; l.push(b); }
-        // Weeks that stay within a tenth of the line and lead up to the one he leaves are the line itself: he sent them all, and the last one came out as it was.
-        y.term=!!b && run>2 && !(joins(z, b) && l.every(function(d){ var x=was[d.n]; return !!x && Math.abs(d.P/x.L-1)<=0.1; })); y.own=b ? run<3 : i>0 && i===W.length-1 && a===W[i-1] && now.every(function(d){ return d.n<=y.n || !d.now; });
+      // The owner's own number for one of these weeks stands on the coach's line, where it did before.
+      cr.weeks.forEach(function(w, j){ _progRanked(w, k, nm).forEach(function(r){
+        if(!r.alone || !r.rec || !l[j] || l[j].r!==r.rec || !stood[j] || Math.abs(r.alone.at-stood[j].L)>=0.05) return;
+        var L=_progOf(w, r.rec).L; if(Math.abs(L-r.alone.at)>=0.05){ _progAlone(Object.assign(_progOf(w, r), {L:L}), _rowTop(r)); if(r.rec.said) r.said=copy(r.rec.said); else delete r.said; }   // and what is said of that line is his
+        _progUnmark(r);
+      }); });
+      // And where the owner has moved the line under a week of the coach's own, the line stays theirs: under his new number for that week, or as its load where that is on his line.
+      set.forEach(function(j){
+        var w=cr.weeks[j], r=_progRanked(w, k, nm)[i], o=_progRanked(old.weeks[j], k, nm)[i]; if(!r || !l[j] || l[j].r!==r || !l[j].work || !o || !o.rec || o.rec.name!==nm) return;
+        var x=_progOf(w, r), dl=_isDeloadWk(old.weeks[j]), on=dl ? _progStood(old.weeks, k, nm, j, i) : _progOf(old.weeks[j], o), his1=dl ? _progStood(old.weeks, k, nm, j, i, true) : _progOf(old.weeks[j], o.rec); if(!on || !his1 || Math.abs(his1.L-on.L)<0.05) return;
+        r.rec=copy(r); delete r.rec.said;
+        if(x.a) _progAlone(Object.assign(x, {L:on.L, reps:on.reps}), x.P); else _progShow(r, on.L);
+        _progUnmark(r);
       });
-      var nx=null, lo=null, moved=false;   // moved: he has changed the line in one of the weeks after this one
-      for(var j=now.length-1;j>=0;j--){
-        var y=now[j], x=was[j]; if(!y) continue;
-        var r=y.r, P=y.P, b=nx||lo; y.skip=his ? (cr.weeks[j][k]||[]).indexOf(r)>=0 : !y.sent && !moved;
-        if(y.isle || (moved && y.same && r.rec===undefined)){ if(r.alone===0) delete r.alone; } else if(!y.skip && y.same && x.r.alone===0 && r.alone===undefined) r.alone=0;   // sent as it stood
-        if(!his && y.same && x.r.alone && x.r.alone.on) y.term=true;
-        if(y.work && (!b || b.L>0)){
-          var L0=!x || !x.work ? 0 : x.k && nx && Math.abs(nx.L-x.b)>=0.05 ? x.k*nx.L : x.L;   // the place it had on the line, beside the next week's new load; one that was a deload had none
-          if(y.same && x.one && !x.guess){
-            if(!y.skip && x.r.alone && !r.alone){ if(x.r.rec && !x.r.rec.alone) _markRec(r); r.alone=x.r.alone; }   // among the owner's weeks alone: on his own it is on the line
-            y.L=L0; y.reps=x.reps; y.one=!moved || Math.abs(P/y.L-1)>0.1; if(!y.one) y.L=P;
-          } else if((y.own || (his && y.term)) && (b || L0>0)){   // with no load there before and none after it there is no line to be away from
-            y.L=L0; y.reps=x && x.work ? (x.one ? x.reps : x.r.reps) : r.reps; y.one=true; if(y.now) y.wrote=1;
-            var all=was.slice(0, j).concat(now.slice(j)), h=y.H; y.at=his || !x || x.at; if(x) y.H=x.H;   // by his number of before: the new one says nothing of the climb
-            if(!y.term && _progBack(all, j, P)){ y.one=false; y.L=P; } y.H=h;
-          } else if(b && r.alone===undefined && !y.term && P>0 && P<0.9*b.L && (his || light[j] || b.now || !anew[b.n])){
-            // A light one nobody has spoken of, his plan's (where he wrote the next week too and the owner's number stands there: by his own numbers): read as _progLine will, by its place on the line, or what is written of the weeks before it goes by its own load (160 from week 6 on had made 87.5 of 192.5).
-            var dip=_progDip(cr.weeks, j, function(w){ var z=now[cr.weeks.indexOf(w)]; return z && z.n<j && (z.own || (his && z.term)) ? null : at(w); }, now.map(function(z){ return z.n>j ? z : null; }));
-            if(dip>0){ y.L=dip; y.one=y.guess=true; y.reps=b.reps; if(y.H>0 && Math.abs(y.H-P)<0.05) y.H=dip; }
-          }
-        }
-        if(y.term && (his || !(y.H>0) || Math.abs(y.H-P)<_plateLb()/2)) y.term=false;
-        if(his){ y.H=hisL[j]=y.L; light[j]=y.guess; }
-        if(y.L>0 || y.one){ if(y.work) nx=y.L>0 ? y : {n:j, e:y.e, L:b.L, H:y.H}; else lo=y; }
-        if(y.now && !(y.work && y.one)) moved=true;
-      }
-      now.sent=true; _progPlace(now);
-      var f=W[0], z=W[1]; if(!his && z && z.now && !z.one && !f.now && was[f.n] && was[f.n].free && !was[f.n].guess && f.P*f.e<=0.85*z.L*z.e) f.r.alone=0;   // as there
     }); });
   });
+}
+// Which working weeks are the line the coach has written (W: all of them; l: what he has in each; lo: what his line had there before; told: those he has changed in this reply; own: one with a number of his for it
+// alone; hid: that, or with one of the owner's: its line is not to be seen, so it is looked through). To those he has changed come the ones of his own beside or between them that are on the same line: a block
+// written in two replies, or week by week. Three or more (of weeks not gone by: this week made lighter three weeks running is no line) are his line. Fewer are it where no other week follows, or where they go on
+// with one (at): they are right before a week a line was said to start in, or right behind a line of his, and on it, as they were not before.
+// inside: weeks with a number of their own in that line, and like: the weeks of it that such a one is measured by.
+function _progBlock(W, l, lo, told, own, hid){
+  var S=told.slice(), pl=_plateLb(), has=function(s, j){ return s.indexOf(j)>=0; }, order=function(a, b){ return a-b; }, line=[], at={}, anew={};   // at: the week they go on with, before (-1) and after them (1); anew: they were not on that line before
+  var beside=function(j, d){ for(var q=W.indexOf(j)+d;q>=0 && q<W.length;q+=d) if(has(S, W[q]) || !hid(W[q])) return W[q]; };   // the next week whose line can be seen
+  // Those that were like it: a heavy week goes by the heavy ones, a light one by the light ones. The last before it, the first after it.
+  var like=function(j, s){
+    var c=s.filter(function(q){ return q!==j && (lo[q]>0 || !(lo[j]>0)); }), d=function(q){ return lo[j]>0 ? Math.abs(lo[q]-lo[j]) : 0; }, m=Math.min.apply(null, c.map(d)); c=c.filter(function(q){ return d(q)<=m+2*pl+0.05; });
+    return [c.filter(function(q){ return q<j; }).pop(), c.filter(function(q){ return q>j; })[0]].filter(function(q){ return q!==undefined; });
+  };
+  var on=function(j, s){ var t=like(j, s), q=s.slice().sort(function(a, b){ return Math.abs(a-j)-Math.abs(b-j); })[0]; return t.length ? [0, 1].some(function(g){ return Math.abs(l[j].P-_progBetween(l, lo, j, t, g))<=2.5*pl+0.05; }) : Math.abs(l[j].P-l[q].P)<=2.5*pl*Math.abs(q-j)+0.05; };   // moved as they are, by pounds or by its share
+  var add=function(j){
+    if(has(S, j) || !own(j)) return false; var a=beside(j, -1), b=beside(j, 1);
+    if(!(has(S, a) && j-a<=4) && !(has(S, b) && b-j<=4) || !on(j, S)) return false;
+    S.push(j); S.sort(order); return true;
+  };
+  while(S.length && W.some(add));
+  [1, -1].forEach(function(d){
+    var j=d>0 ? S[S.length-1] : S[0], b=S.length ? beside(j, d) : undefined, part=[]; if(b===undefined) return;
+    for(var i=W.indexOf(b);i>=0 && i<W.length && Math.abs(W[i]-j)<=4;i+=d){ var s=l[W[i]].r.said; if(d>0 && s && part.length) break; part.push(W[i]); if(d<0 && s) break; }   // the weeks of that line, from b on: it starts where it was said
+    var said=d>0 ? l[b].r.said : W.filter(function(q){ return q<=b && l[q].r.said; }).map(function(q){ return l[q].r.said.his; }).pop();
+    var fits=function(v){ return _progFits(l, part, b, v, j, hid); };
+    if(said && fits(l[j].P)){ at[d]=b; anew[d]=!(lo[j]>0 && fits(lo[j])); }
+  });
+  if(told.length>2 || S.filter(function(j){ return j>=currentWeek-1; }).length>2) line=S;
+  else [1, -1].forEach(function(d){
+    var got=[]; (d>0 ? S.slice().reverse() : S).forEach(function(j){ var b=beside(j, d); if((b===undefined ? d>0 : b===at[d] && anew[d]) || (has(got, b) && (at[d]===undefined || on(j, got)))){ got.push(j); got.sort(order); } });
+    line=S.filter(function(j){ return has(line, j) || has(got, j); });
+  });
+  var of=function(b, d){ return b!==undefined && (has(line, b) || b===at[d]); };
+  return {line:line, starts:line.length>0 && at[-1]===undefined, own:W.filter(function(j){ return own(j); }), like:function(j){ return like(j, line); }, inside:!line.length ? [] : W.filter(function(j){ return !has(S, j) && hid(j) && of(beside(j, -1), -1) && of(beside(j, 1), 1); })};
+}
+// What that line has in week j, by those weeks (at): as much more than before as each of them, or, over a quarter (or said so: share), by its share.
+function _progBetween(l, lo, j, at, share){
+  var v=at.filter(function(q){ return l[q]; }).map(function(q){ var a=l[q].P, b=lo[q], g=b>0 ? a/b : 0; return !(lo[j]>0) || !(b>0) ? a : g>=0.75 && g<=1.25 && !share ? lo[j]+a-b : lo[j]*g; });
+  return v.length ? _snapU(v.reduce(function(m, x){ return m+x; }, 0)/v.length) : 0;
 }
 // The rows of a day with those taken off it; and the coach's own of one lift, the heaviest first: as he has them, where the owner changed, swapped or removed them.
 function _progAll(w, k){ return ((w&&w[k])||[]).concat(((w&&w.recOut&&w.recOut[k])||[]).map(function(e){ return e && e.row; })).filter(Boolean); }
 function _hisRanked(w, k, nm){
   return _progAll(w, k).map(function(r){ return r.rec===null ? null : r.rec||r; }).filter(function(r){ return r && r.name===nm; }).sort(function(a, b){ return _rowTop(b)-_rowTop(a); });
 }
-// An exercise put into one week alone that later ones have as well: on the line it would have theirs.
+// An exercise put into one week alone that later weeks have as well: without it, this one would have what it had there before it was taken out (_progStood), or what they have.
 function _progLend(W, slot, name, c){
-  var l=_progLine(W, c, function(w){ return _progHeavy(w, slot, name); }), x=l[c]; if(!x || !x.work) return;
-  x.one=true; x.L=0; _progPlace(l, c);
+  [0, 1, 2].forEach(function(i){
+    var l=_progLine(W, slot, name, function(w){ return _progRanked(w, slot, name)[i]; }), x=l[c], n=_progStood(W, slot, name, c, i) || (x && x.work && _progSeems(l, c) ? {L:x.P, reps:x.reps} : l.filter(function(y, j){ return y && j>c && y.work; })[0]);
+    if(x && x.work && n){ x.L=n.L; x.reps=n.reps; _progAlone(x, x.P); if(n.a && x.r.alone && Math.abs(x.P-n.P)<0.05) x.r.alone=n.a; }
+  });
+  var g=W[c].gone && W[c].gone[slot+'|'+name], h=_progHeavy(W[c], slot, name); if(g && g.said && h && !h.said){ h.said=g.said; if(!_progSaidFits(W, slot, c, h)) delete h.said; }   // a number said from this very week on is known again
 }
+// A lift that is out of a working week which later weeks (be it a deload, which goes by it) have still: swapped away or taken off, or the week made a deload. week.gone = {'slot|lift': {at: the line's load and repetitions there and the note of a number of its own, by row, by: that line in
+// all the working weeks then, said: a number said from that very week on, his: at and by of the coach's version, where the owner's is another}}. Back in it, it stands on its own line again: a heavy week between light ones went by the light one after it, and 5
+// more there were 55 more for all.
+function _progGone(was, cr){
+  (was.weeks||[]).forEach(function(a, j){
+    var b=(cr.weeks||[])[j]; if(!a || !b) return;
+    var g=Object.assign({}, a.gone, b.gone), of=function(w){ var n=Object.create(null); if(!_isDeloadWk(w)) LIFT_KEYS.forEach(function(k){ (Array.isArray(w[k]) ? w[k] : []).forEach(function(r){ if(r && r.name) n[k+'|'+r.name]=[k, r.name]; }); }); return n; }, A=of(a), B=of(b);
+    Object.keys(A).forEach(function(q){
+      if(B[q]) return; var k=A[q][0], nm=A[q][1]; if(!_progLine(cr.weeks, k, nm).some(function(x, i){ return x && i>j; })) return;
+      var stood=function(ranked){ return {at:ranked(a, k, nm).map(function(r){ var x=_progOf(a, r); return [x.L, x.reps===undefined ? null : x.reps].concat(x.a||[]); }), by:_progLine(was.weeks, k, nm, function(w){ return ranked(w, k, nm)[0]; }).map(function(x){ return x && x.work ? x.L : 0; })}; };
+      var own=stood(_progRanked), his=stood(_hisRanked), m=_progHeavy(a, k, nm).said; if(JSON.stringify(his)!==JSON.stringify(own)) own.his=his; if(m) own.said=m; g[q]=own;
+    });
+    Object.keys(g).forEach(function(q){ if(B[q]) delete g[q]; });
+    if(Object.keys(g).length) b.gone=JSON.parse(JSON.stringify(g)); else delete b.gone;
+  });
+}
+// What its line would be there now: moved as the nearest week before it that has it still, by pounds or by share (which of the two the week after it tells, where no other number has started there). A number said from a
+// later week on has not moved it. A second row of the day goes by its share of the first. With a number of its own (a, P) as that would be now. null where nobody has written it down.
+function _progStood(W, slot, name, c, i, his){
+  var g=W[c] && W[c].gone && W[c].gone[slot+'|'+name]; if(his && g && g.his) g=g.his; var x=g && g.at[i], L=x && g.at[0][0]; if(!x || !(x[0]>0) || !(L>0)) return null;
+  var by=g.by, l=_progLine(W, slot, name, function(w){ return (his ? _hisRanked : _progRanked)(w, slot, name)[0]; }), near=function(d){ for(var q=c+d;q>=0 && q<l.length;q+=d) if(l[q] && l[q].work && by[q]>0) return [l[q].L, by[q]]; };
+  var a=near(-1)||[1, 1], b=near(1), pl=_plateLb()+0.05, d=a[0]-a[1], q=a[0]/a[1], pounds=b && Math.abs(b[0]-b[1]-d)<=pl ? true : b && Math.abs(b[0]-b[1]*q)<=pl ? false : q>=0.75 && q<=1.25;
+  var to=function(y){ return Math.abs(d)<=0.05 ? y[0] : _snapU((pounds ? L+d : L*q)*(y[0]/L)); }, own=function(y){ return y[2] ? Object.assign({}, y[2], {at:to(y)}) : null; }, h=own(g.at[0]), n=own(x);
+  return {L:to(x), reps:x[1], a:n, P:!n ? to(x) : i && h ? _snapU(n.own*_aloneLb(h, true)/h.own) : _aloneLb(n, true)};
+}
+// Is a load v in week j on the line of part (working weeks one behind the other, b the one next to j)? It is near b's, or, where heavy and light ones go by turns (one like b, another, one like b again), near that of the other.
+function _progFits(l, part, b, v, j, hid){
+  var pl=2.5*_plateLb(), as=function(u, q){ return Math.abs(u-l[q].L)<=pl+0.05; };
+  return Math.abs(v-l[b].L)<=pl*Math.abs(b-j)+0.05 || part.some(function(q, i){ return !hid(q) && as(v, q) && !as(l[b].L, q) && part.some(function(r, k){ return k>i && !hid(r) && as(l[b].L, r); }); });
+}
+// Nobody has written down what line a week had (the plan's own deload is a working week now): the load it has is its line where it is on that of the weeks around it.
+function _progSeems(l, c){
+  var v=l[c].P, by=[], none=function(){ return false; }, on=[-1, 1].some(function(d){
+    var part=[]; for(var q=c+d;q>=0 && q<l.length && Math.abs(q-c)<=4;q+=d) if(l[q] && l[q].work) part.push(q);
+    if(part.length) by.push(l[part[0]].L); return part.length>0 && _progFits(l, part, part[0], v, c, none);
+  });
+  return on || (by.length>1 && v>=Math.min(by[0], by[1]) && v<=Math.max(by[0], by[1]));
+}
+// The last number counts. Where a load was said from a week on, a row of that week keeps what it did to the lines: row.said = {reps, now: the repetitions
+// there before and after, was, to: the loads from that week on, by week and row, mine: the owner said it}. As long as nothing else has changed them (a tap of +5 has), the next
+// number from the same week takes it back first: 100 typed for 185 and put right left the later weeks a plate off. So does one from the week before it that
+// is nearer to it than to that week's own, and the same number from an earlier one: 200 from next week on, then 210 from this one, made the next week's 225.
+// Those it took the place of are kept with it (over: [weeks later, their note]; base: the loads without any of them). The load the week had before it, or before
+// the number before that, is no new one but a mistake put right, and all comes back as it stood then: 210 typed for this week, and 185 again, leaves the 200 from next week on.
+function _progLoads(W, slot, name, c){
+  return JSON.parse(JSON.stringify(W.slice(c).map(function(w){ return _progRanked(w, slot, name).map(function(r){ var x=_progOf(w, r); return !x.a && Array.isArray(r.weights) ? [x.L, r.weight, r.weights] : [x.L]; }); })));
+}
+function _progKept(W, slot, name, c, reps){
+  // Two rows of a day that the owner's change has made one since, or a row that has another number of sets, are the same still: the heaviest set tells. A set below it may be some plates off:
+  // it goes by its share, and its week may have had a far lower number of its own in between.
+  var J=JSON.stringify, rows=_progRanked(W[c], slot, name), m=rows.map(function(r){ return r.said; }).filter(Boolean)[0]; if(!m || !m.to || !_progLike(m.now, reps)) return null;
+  var now=_progLoads(W, slot, name, c);
+  return m.to.length===now.length && m.to.every(function(t, i){ var n=now[i]; return (t.length===n.length || (n.length===1 && t.length>1)) && n.every(function(v, k){ var a=v[2]||[], b=t[k][2]||[]; return v[0]===t[k][0] && (a.length!==b.length || a.every(function(y, q){ return Math.abs(y-b[q])<=Math.max(_plateLb(), v[0]/20)+0.05; })); }); }) ? m : null;
+}
+function _progLike(a, b){ return a.length!==b.length || JSON.stringify(a)===JSON.stringify(b); }   // the repetitions of the same rows
+// Is what a row of week j knows of a number said from there on still so, by what stands there?
+function _progSaidFits(W, slot, j, r){ return !!(r.said && (r.said.his || _progKept(W, slot, r.name, j, _progRanked(W[j], slot, r.name).map(function(x){ return _progOf(W[j], x).reps; })))); }
+// The programme is back to what the coach wrote from week c on (name: of that lift alone; back: [week, row, what was said on the owner's], the rows that went back). The numbers the owner said from
+// there on (mine) are known no more, also where one had come out at the coach's own. What he had said before counts again: his version knows it, or the owner's row, or the owner's number
+// that took its place; what no longer fits what is there does not. 100 from this week on, 150 for it alone, Reset, and 185: all is as it was before the 100.
+function _progSaidBack(W, slot, back, c, name){
+  var fits=function(j, r){ return _progSaidFits(W, slot, j, r); };
+  var gone=back.filter(function(p){ return p[2]; }).map(function(p){ return [p[0], p[1].name, p[2]]; });
+  for(var j=c;j<W.length;j++) (W[j] && Array.isArray(W[j][slot]) ? W[j][slot] : []).forEach(function(r){
+    if(r && r.said && r.said.mine && (!name || r.name===name)){ gone.push([j, r.name, r.said]); delete r.said; }
+  });
+  var give=function(j, nm, m){
+    if(m.old) m=m.old; if(m.mine){ (m.over||[]).forEach(function(a){ give(j+a[0], nm, a[1]); }); return; }
+    var r=W[j] && _progHeavy(W[j], slot, nm), his=r && r.said; if(!r || fits(j, r)) return;
+    r.said=m; if(!fits(j, r)){ if(his) r.said=his; else delete r.said; }
+  };
+  gone.forEach(function(g){ give(g[0], g[1], g[2]); });
+}
+function _progTakeBack(W, slot, name, c, loads, o){
+  loads.forEach(function(t, i){ var w=W[c+i]; _progRanked(w, slot, name).forEach(function(r, k){
+    var x=_progOf(W[c+i], r), v=t[k]; if(!v || (x.L===v[0] && v.length<2)) return;
+    if(o.markOwner) _markRec(r);
+    if(x.a) x.a.at=v[0]; else if(v.length>1 && Array.isArray(r.weights) && r.weights.length===v[2].length){ r.weight=v[1]; r.weights=v[2].slice(); } else _progShow(r, v[0]);
+  }); _progSettle(w, slot, name); });
+  _progRanked(W[c], slot, name).forEach(function(r){ delete r.said; });   // last: the coach's version, laid aside just now, keeps what was said of it (Reset)
+}
+// The level that a lighter week c of the plan, P there, comes back to: the first week after it that has it again. It is the one of the weeks before it, or,
+// for a lighter first week, of the next. -1 where it is no lighter one, or where the plan climbs back to it week by week: 140 from now on for 185, five more
+// each week, is a new start, and all of it moves with the next number. It comes back at one go where a week is over all since c by more than two plates, a
+// tenth of it and twice the plan's usual step, both a week: over two easy weeks in a row a plan has gone on as it always does.
+function _progLevel(l, c, P){
+  var most=P+2*_plateLb()-0.05, up=function(q){ return function(x){ return x && x.work && x.L>q*P && x.L>most; }; }, first=!l.slice(0, c).some(function(x){ return x && x.work && x.L>0; }), next=l.slice(c+1);
+  var B=first ? next.filter(function(x){ return x && x.work && x.L>0; }).slice(0, 1).filter(up(1.25))[0] : l.slice(0, c).filter(up(1.1)).pop();
+  var u=B ? l.findIndex(function(x, j){ return j>c && up(1.1)(x) && x.L>=0.9*B.L; }) : -1, was=-1, top=P, up1=[], steps=[];
+  if(u>=0) l.forEach(function(x, j){
+    if(!x || !x.work || !(x.L>0)) return;
+    if(was>=0) steps.push([j, (x.L-l[was].L)/(j-was)]);
+    if(j>c && j<=u && x.L>top){ up1.push([j, x.L-top, top, (x.L-top)/(j-was)]); top=x.L; } was=j;
+  });
+  return up1.some(function(y){ return y[1]>2*_plateLb()+0.05 && y[1]>0.1*y[2] && y[3]>2*_median(steps.filter(function(s){ return s[0]!==y[0]; }).map(function(s){ return s[1]; })); }) ? u : -1;
+}
+// A lift with no curve of its own (a new row, a "your load" row given a number,
+// or a row the coach held flat) climbs one plate every `every` working weeks.
+// climb: 'hold' keeps it flat. Deloads keep the share they had, else 60%. Behind a lighter week of
+// the plan that is their share of the level it comes back to (_progLevel).
 function _progClimb(cr, slot, name, c, N, o){
-  var W=cr.weeks, pl=_plateLb(), n=0, wkN=0, last=N, prevOld=parseFloat(o.Pc0)||0, prevHis=parseFloat(o.His0)||0, run=!!o.run;
-  var line=o.line || _progLine(W, c+1, function(w){ return _progRow(w, slot, name); });   // read before a week is rewritten
+  var W=cr.weeks, pl=_plateLb(), n=0, wkN=0, last=N, prevOld=parseFloat(o.Pc0)||0, l=o.line||_progLine(W, slot, name, _progRow), U=l[prevOld>0 ? _progLevel(l, c, prevOld) : -1];
   var hold=(o.climb==='hold');
   var every=(o.climb && o.climb.every) || _progAccEvery(cr, slot, c, name);
   var step=(o.climb && o.climb.step) || pl;
   // A row with a load for each set keeps its steps from set to set: made one load, it took the lightest one's, and the top set fell.
-  var put=function(r, P, v){ if(P>0) _setRowLoad(r, v, function(y){ return y*(v/P); }); else { r.weight=v; delete r.weights; } };
+  var put=function(x, v){ if(x.a || x.L>0) _progPut(x, v, function(y){ return y*(v/x.L); }); else { x.r.weight=v; delete x.r.weights; } };
   for(var j=c+1;j<W.length;j++){
-    var x=line[j]; if(!x || (o.added && !o.added[j])) continue;   // o.added: the weeks it was just put into, never one that had it
-    var P=x.L, his=x.at && prevHis>0;
+    var x=l[j]; if(!x || (o.added && !o.added[j])) continue;   // o.added: the weeks it was just put into, never one that had it
     if(o.markOwner) _markRec(x.r);
     if(!x.work){
-      // As the coach wrote it, a lighter week has its share of what he wrote for the week before it (a taper's heavy doubles more than all of it); one the owner changed, of what stood there.
-      var share=!(P>0) ? 0.6 : his ? P/prevHis : prevOld>0 ? P/prevOld : 0.6, g=P>0 ? line[x.by] : null;
-      if(g){ x.L=_snapU(P*_rowTop(g.r)/g.P); put(x.r, P, x.L); n++; continue; }
-      if(share>1 && !his){   // the week before it may be one with a number of its own: then the one after it says what the working weight is
-        for(var k=j+1, nx=null;k<W.length && !nx;k++) if(line[k] && line[k].work) nx=line[k];
-        share=x.at ? 1 : P/Math.max(prevOld, nx ? nx.L : 0);
-      }
-      x.L=_snapU(last*share); put(x.r, P, x.L); n++; continue;
+      var share=(prevOld>0 && x.L>0) ? x.L/(U && x.L>prevOld-0.05 ? U.L : prevOld) : 0.6;   // more than all of it in a taper of heavy doubles
+      put(x, _snapU(last*share)); n++; continue;
     }
-    if(P>0) prevOld=P; if(x.H>0) prevHis=x.H;
+    if(x.L>0) prevOld=x.L;
     wkN++;
     last = hold ? N : _snapU(N + step*Math.floor(wkN/every));
-    if(!x.one) run=false;
-    if(!x.one || run){ put(x.r, x.P, last); x.one=x.guess=false; } else _progOwn(x, last, o.first && o.first[j]);
-    x.L=last; n++;
+    put(x, last); n++;
   }
-  if(!o.first) _progPlace(line);
   return n;
 }
-// LOAD: week c goes from P to N (lb). Later working weeks keep the programme's
-// own steps: within ±25% the same plates are added to each week, a bigger
-// change scales. Deload weeks keep their share of the working week before them.
-// When the reps change in the same edit, weeks that keep their own rep scheme
-// follow by estimated 1RM (a 4×8 deload after a 5×5 edit is not given the
-// 5×5 load). A row the coach held flat climbs like the day's accessories
-// unless climb:'hold'. A week of its own is read by its place on the line
-// (_progLine). Weeks before c are never touched.
+// LOAD: the exercise comes to N (lb) in week c, and the weeks after it go along (_progCarryLine). It is the lines that move (_progLine). Weeks before c are never touched.
+// o: markOwner, the owner's change; onlyThisWeek; workScale, a working weight; way (1 the +5, -1 the 10%), lifted (carry forward) and named (by the lift's name); climb;
+// repsWas, the line's repetitions by week where they were changed in the same edit (_progReps); top, those of the heaviest row; recFollow, the coach's.
 function _progCarryLoad(cr, slot, name, c, N, o){
   o=o||{};
-  var W=cr.weeks;
+  var W=cr.weeks, first=_progRow(W[c], slot, name), n=0;
   // A deload week is its own. A working weight (carry forward, +5, the plateau reset, the
   // coach's loads) starts at the next working week and leaves the deload as planned; a change
   // to the deload week itself (Routines, the runner) stays in that week. Carried from the
   // deload row, 160 over a 112.5 deload scaled every later week by ~1.42 (162.5 became 230).
   if(W[c] && _isDeloadWk(W[c]) && !o.onlyThisWeek){
     if(o.workScale){
-      for(var j=c+1;j<W.length;j++){
-        if(_isDeloadWk(W[j]) || !_progRow(W[j], slot, name)) continue;
-        // o.repsOld is what this lighter week's reps were, no measure for that one: its own are in o.repsWas, by week
-        var oj={}; Object.keys(o).forEach(function(k){ if(k!=='repsOld') oj[k]=o[k]; }); if(o.repsWas) oj.repsOld=o.repsWas[j];
-        return _progCarryLoad(cr, slot, name, j, N, oj);
-      }
+      for(var d=c+1;d<W.length;d++) if(!_isDeloadWk(W[d]) && _progRow(W[d], slot, name)) return _progCarryLoad(cr, slot, name, d, N, o);
       return 0;
     }
-    var oc={}; Object.keys(o).forEach(function(k){ oc[k]=o[k]; }); oc.onlyThisWeek=true; o=oc;
+    o=Object.assign({}, o, {onlyThisWeek:true});
   }
-  // In two rows of a day it is one lift still, be it in a week to come (o.one: Routines, of two of which one has no weight, holds the first alone).
-  if(!o.one && (N>0 ? _progRow(W[c], slot, name) : _rowTop(_progHeavy(W[c], slot, name))>0) && W.some(function(w, j){ return j>=c && ((w&&w[slot])||[]).filter(function(r){ return r && r.name===name; }).length>1; })) return _progCarryRows(cr, slot, name, c, N, o);
-  var since=o.since===undefined ? c : Math.min(o.since, c);   // o.since: the light weeks from there on go along, though this is the first with the new number
-  // o.line, o.first (_progCarryRows): its line, read with those of the lift's other rows, and that of the heaviest, which has moved before it and alone is marked
-  var line=o.line || _progLine(W, since, function(w){ return _progRow(w, slot, name); }, o.whole, false, o.repsWas), first=o.first||[], x=line[c], place=o.first ? function(){} : _progPlace, lift=o.way || o.lifted; if(!x) return 0;
-  if(!o.line){ _progGuess(x, N, o, line); if(lift) _progNow(line, c); }
-  var row=x.r, was=x.P, later=line.filter(function(y, j){ return j>c && y.work; });
-  // What the weeks to come are measured by: this one's place on their line. 0 where none of them has a weight: there it is a first one. A weight that was lifted (o.lifted: carry forward) and
-  // one that goes up or down from where the lift stands (o.way: +5, the plateau reset) by the heavier of both: 5 lb more on a try at 230 are 5 lb more for the others too.
-  var Pc=!o.way && later.length && !later.some(function(y){ return y.L>0; }) ? 0 : lift ? Math.max(was, x.L) : x.L;
-  N=N>0?_snapU(N):0;
-  // reps0: those this week had. repsOld: those on the line.
-  var repsNew=row.reps, reps0=o.repsOld===undefined ? repsNew : o.repsOld, isNew=function(r){ return JSON.stringify(r)===JSON.stringify(repsNew); }, repsOld=x.old || (x.one && !isNew(reps0)) ? x.reps : reps0;
-  if(o.markOwner) _markRec(row);
-  var n=1;
-  _setRowLoad(row, N, function(y){ return was>0 ? y*(N/was) : N; });
-  if(o.onlyThisWeek){
-    if(x.work){ if(!x.one) x.reps=o.repsOld!==undefined ? o.repsOld : row.reps; x.one=true; x.term=false; x.wrote=0; if(_progBack(line, c, N)){ x.one=false; x.L=N; } place(line, c); }
-    return n;
+  if(!first) return 0;
+  var h0=_progOf(W[c], _progHeavy(W[c], slot, name)); if((o.lifted || o.named) && h0.a && !(h0.L>0)) o=Object.assign({}, o, {onlyThisWeek:true});   // where the line names no load, a tap or a working weight moves that week's own number, and nothing else
+  N=N>0 ? _snapU(N) : 0;   // on its plates first: a lighter row's is its share of that
+  // In two rows of a day it is one lift still, be it in a week to come: the heaviest comes to N, the others keep their share of it. Each goes with the
+  // row of its rank in the other weeks. (o.one: Routines, of two of which one has no weight, holds the first alone.)
+  var rank=function(){ return W.map(function(w){ return o.one ? [_progRow(w, slot, name)].filter(Boolean) : _progRanked(w, slot, name); }); }, its=function(r){ return _progOf(W[c], r).reps; };
+  var J=JSON.stringify, tap=!!(o.way || o.lifted), set=!tap && !o.onlyThisWeek, L=function(j){ return _progOf(W[j], _progHeavy(W[j], slot, name)).L; }, near=function(v){ return Math.abs(v-N)<_plateLb()/2; };
+  var reps=function(j){ var told=o.top ? _progHeavy(W[j], slot, name) : _progRow(W[j], slot, name); return _progRanked(W[j], slot, name).map(function(r){ return r===told && o.repsWas ? o.repsWas[j] : _progOf(W[j], r).reps; }); }, old=reps(c), was, base, keep, m;   // before this edit
+  if(set) _progEnds(W, slot, name, c, o);   // before anything is taken back: as it stands on the screen
+  var now=function(){ return _progRanked(W[c], slot, name).map(its); }, again=function(){ return near(L(c)) && J(old)===J(now()); };   // again: what stands there anyway is nothing new
+  var climbs, asked=!!o.markOwner && _rtFlat(cr, slot, name, c), stay=set && !!o.markOwner && near(L(c)); if(stay) N=L(c);   // the owner says the line's own number over one for that week alone: no other week moves by it
+  if(set){
+    was={reps:old, loads:_progLoads(W, slot, name, c), over:[]};
+    m=_progKept(W, slot, name, c, old); keep=stay || again();
+    for(var back=[];m && m.was && !keep;m=((m.over||[]).filter(function(a){ return !a[0]; })[0]||[])[1]){
+      back.push(m); if(!near(m.was[0][0][0]) || !_progLike(m.reps, now())) continue;
+      keep=true; _progTakeBack(W, slot, name, c, m.was, o); if(m.reps.length===old.length) old=m.reps;
+      back.forEach(function(b){ (b.over||[]).forEach(function(a){ if(a[0] || b===m) _progHeavy(W[c+a[0]], slot, name).said=a[1].old||a[1]; }); });   // all that has gone since then
+    }
   }
-  if(!(N>0)){
-    delete row.alone;
-    for(var i=c+1;i<W.length;i++){ var z=_progRow(W[i],slot,name); if(z){ if(o.markOwner) _markRec(z); z.weight=0; delete z.weights; delete z.alone; n++; } }
-    return n;
+  for(var k=c, next=0;set && !keep && k<W.length && !again();){
+    if(!next && k>c && !_isDeloadWk(W[k]) && _progRow(W[k], slot, name)) next=k;   // the working week after c
+    m=_progRow(W[k], slot, name) ? _progKept(W, slot, name, k, reps(k)) : null;
+    if(!m || (k>c && (J(m.reps)!==J(m.now) || (L(k)-(m.base||m.was)[0][0][0])*(N-L(c))<0 || !(near(L(k)) || (k===next && Math.abs(N-L(k))<Math.abs(N-L(c))))))){ k++; continue; }
+    was.over.push([k-c, m]); climbs=climbs||m.climbs; _progTakeBack(W, slot, name, k, m.base||m.was, o); if(k===c && m.reps.length===old.length) old=m.reps; k=c; next=0;
   }
-  var flat=Pc>0 && later.every(function(y){ return Math.abs(y.L-Pc)<=0.05; }), his0=x.H, at0=x.at, run=x.one && !lift, ends=run && x.far;
-  var mv=function(P, to, q0){ var q=to/P, d=to-P; q0=q0||q; return q0>=0.75 && q0<=1.25 ? function(y){ return y+d; } : function(y){ return y*q; }; };   // q0: what the lift's heaviest row is multiplied by
-  // Said of the weeks to come, the new number is on their line, and this week with it; a heavier one goes up or down with the rest and stays one.
-  if(x.one && lift && was>x.L) x.L=_snapU(mv(Pc, N, o.q0)(x.L)); else { x.one=false; x.L=N; }
-  // Only an owner's edit turns a held-flat row into a climbing one; the keyless
-  // +5, the plateau reset and the coach move a flat row as a flat row.
-  if(!(Pc>0) || o.climb || (flat && later.length && o.markOwner)){
-    var oc={}; Object.keys(o).forEach(function(k){ oc[k]=o[k]; }); oc.Pc0=Pc; oc.His0=his0; oc.line=line; oc.run=run;
-    return n+_progClimb(cr, slot, name, c, N, oc);
-  }
-  var go=mv(Pc, N, o.q0), beside=was>0 ? mv(was, N, o.q1) : go, pl=_plateLb();
-  // Where the repetitions change with the load, a week that keeps its own (a lighter one does) goes by the estimated one-rep maximum: its load as that of the others, times what the new repetitions make of a load.
-  var kept=function(y, r0){ return isNew(y.r.reps) ? 1 : _e1(1,repsNew,name)/_e1(1,r0||repsOld,name); };
-  for(var s=since;s<c;s++){ var u=line[s]; if(u && u.work && u.one){ var uv=_snapU(go(u.L)); _progOwn(u, uv, first[s]); u.L=uv; n++; } }
-  // The weeks to come go as this one does, up to a step the owner has made in the line (100 up to week 9, and 200 from week 10 on). From there on they are another stretch. It goes the same way, but not further than a tenth
-  // from both what it has and what the new number comes to there, by the coach's two numbers: past that it comes to the nearer of the two, as a whole. 185 from now on for the 100 had made 370 of the 200.
-  // (A lift he has no numbers for may have light and heavy weeks by turns: a quarter there.)
-  var off=function(a, b, f){ return Math.abs(a-b)>2.5*pl && (a/b>f || b/a>f); };   // two plates are what the rounding of two or three changes makes, on a light lift more than a tenth
-  // In a stretch of the coach's (S) the line over it says so too (O): on the way back from 100 to it a week goes up to the line, not over it.
-  for(var j=W.length-1, z=1;j>c;j--){ var y=line[j]; if(y && y.work && y.L>0 && y.H>0){ if(!y.S) z=y.L/y.H; y.O=y.S ? y.H*z : 0; } }
-  var held=function(y, v, f){
-    var r=y.work ? y.rise||1 : his0>0 && y.H>0 ? y.H/his0 : 0.6, to=N*kept(y), l=y.O||y.L, hi=Math.max(y.L, l, to*(y.work ? Math.max(1, r) : Math.min(1.1, r))), lo=Math.min(y.L, l, to*Math.min(1, r), to*(y.fall||1));
-    return v>hi && off(v, hi, f) ? _snapU(hi) : v<lo && off(v, lo, f) ? _snapU(lo) : v;
-  };
-  // Where the coach's own plan has a light week between two heavier ones of one line (every second week a light one), or a light last one, that jump of his is no step: 100 for the 160 leaves the light 120 at 75, not at 100.
-  // It holds downwards only: 155 for a light 120 is no reason to make 207.5 of the 160.
-  var hw=(line.before||[]).concat(line).filter(function(y){ return y && y.work && y.H>0; }), h=function(y){ return y.H*y.e; };
-  var dips=hw.map(function(y, i){ var a=hw[i-1], z=hw[i+1]; return !!a && h(y)<h(a) && !_progHis(a, y) && (!z || (h(y)<=0.9*h(z) && _progHis(a, z)>0)); });
-  var turn=function(y){ var i=hw.indexOf(y); return i>0 && dips[i] && hw.some(function(o, k){ return k!==i && (dips[k] || o.guess); }); };   // one alone is no plan of them: his line may just step down there
-  var move=go, stay=false, share=N/Pc, b={L:Pc, H:his0, S:x.S, n:c, e:x.e, to:N, q:1}, his=b, rise=1, fall=1, went=[]; went[c]=[share, share];   // went: by week, what the load of a working one is multiplied by: the whole of it, and the share alone, without what the repetitions it kept make of it
-  line.forEach(function(y, j){
-    if(j<=c || !y.work || !(y.L>0)) return;
-    var P=y.L, q=kept(y), by=_progHis(b, y), f=y.S && b.S ? 1 : by ? 1.1 : 1.25, old=[b, his, rise, fall, share, move, stay], v, to, k;
-    y.light=first[j] ? first[j].light : turn(y); var sw=!by && b.H>0 && (y.light || turn(line[b.n])) ? y.H/b.H : 0;
-    if(his0>0 && y.H>0){ rise*=_progHis(his, y)||1; fall*=_progHis(his, y)||sw||1; his=y; } y.rise=rise; y.fall=fall;   // what his climb makes of this week's load until there; fall: his light weeks by turns taken in
-    if(first[j]){ y.step=first[j].step; y.stay=first[j].stay; }   // the lift's other rows go as its heaviest does
-    else if(y.S || b.S || ((off(P, b.L*(by||1), f) || (sw && off(P, b.L*sw, 1.1))) && off(P, b.L, 1.1))){   // seen in the loads themselves too: under the owner's the coach's stand as they were when a tap moves the others
-      v=_snapU(q===1 ? go(P) : P*q*N/Pc); to=held(y, v, f);
-      // Where the line goes up there it is still no less than the week before it, and no more where it goes down, as far as it may go: to what it has, or to what the others make of it.
-      if(q===1 && b.q===1 && !sw) to=P>b.L ? Math.max(to, Math.min(b.to, Math.max(v, P))) : Math.min(to, Math.max(b.to, Math.min(v, P)));
-      y.step=to===v ? 0 : to/P/q; y.stay=!!y.step && Math.abs(to-P)<0.05; }
-    if(y.step!==undefined){ share=y.step||(q===1 ? go(P)/P : N/Pc); move=y.stay ? function(z){ return z; } : y.step ? mv(P, P*share) : go; stay=y.stay; }   // 0: as this week
-    if(stay) share=1/q;   // a stretch that keeps the loads it has keeps them in every week, whatever becomes of its repetitions
-    k=q*share; y.go=q===1 ? move : function(z){ return z*k; };
-    y.to=_snapU(y.go(P)); y.q=q; went[j]=[y.to/P, share]; b=y;
-    if(y.light){ b=old[0]; his=old[1]; rise=old[2]; fall=old[3]; share=old[4]; move=old[5]; stay=old[6]; }   // the next one goes by the heavier week before it
+  if(set && was.over.length) base=_progLoads(W, slot, name, c);
+  // A note of that week that is not known now (another number has moved those loads since), or that a line of his starts here: no number to take back, but a mistake put right brings it back too.
+  if(set && !keep) _progRanked(W[c], slot, name).forEach(function(r){ if(r.said) was.over.push([0, r.said.his ? r.said : {old:r.said}]); });
+  var all=rank();
+  var lines=all[c].map(function(r, i){ return all.map(function(a, j){ return a[i] ? _progOf(W[j], a[i]) : null; }); });
+  var val=function(r, j){ return !r ? 0 : o.onlyThisWeek ? _rowTop(r) : _progOf(W[j], r).L; }, c0=o.since>=0 ? o.since : c, stood=all.map(function(a, j){ return j<c0 ? 0 : val(a[0], j); }), before=all.map(function(a, j){ return a.map(function(r){ return _progOf(W[j], r).L; }); });
+  var at=lines.map(function(l){ var x=l[c]; return o.onlyThisWeek ? x.P : x.L; }), T=at[0], some=at.map(function(p, i){ return i; }).filter(function(i){ return T>0 ? at[i]>0 : !i; }), lead={};
+  some.forEach(function(i){ n+=_progCarryLine(cr, slot, name, lines[i], c, N>0 ? N*(T>0 ? at[i]/T : 1) : 0, Object.assign({}, o, {reps:old[i], lead:lead, stay:stay, climbs:climbs}, climbs==='hold' && !asked && {climb:'hold'})); });
+  n+=_progBeside(all.map(function(a, j){ return j<c0 ? [] : a; }), stood, some.length, o, val, W);
+  // A deload right behind a week that has no such row goes as the heaviest one there does, and none comes out over the heaviest that was not: on light loads the plates did that.
+  if(!o.onlyThisWeek) all.forEach(function(a, j){
+    if(j<c0 || !(before[j][0]>0)) return; var top=_progOf(W[j], a[0]).L, q=j-1; while(q>c0 && !(all[q].length && !_isDeloadWk(W[q]))) q--;
+    a.slice(1).forEach(function(r, i){
+      var x=_progOf(W[j], r), P=before[j][i+1], v=!x.work && q>=c0 && !all[q][i+1] ? _snapU(P*top/before[j][0]) : x.L; if(P<=before[j][0]) v=Math.min(v, top);
+      if(Math.abs(v-x.L)>0.05) _progPut(x, v, function(y){ return y*(v/x.L); });
+    });
   });
-  for(var j=c+1;j<W.length;j++){
-    var y=line[j]; if(!y) continue;
-    var P=y.L, f=y.go, v=y.to; if(y.work && !y.one) run=false; if(!(P>0)) continue;
-    if(o.markOwner) _markRec(y.r);
-    if(!y.work){
-      // A lighter week keeps its share: of the week it was made light with (by), else of the working week before it. One that is as the coach wrote it, of the last whose line is his, or of the next such one.
-      var g=line[y.by], k=j-1, own=y.at ? function(i){ return i===c ? at0 : line[i].at; } : function(){ return true; };
-      while(k>=c && !(went[k] && own(k))) k--;
-      if(k<c && y.at) for(k=j+1;k<W.length && !(went[k] && own(k));) k++;
-      var q=kept(y, g===x && reps0), i=q===1 ? 0 : 1, sh=(g ? _rowTop(g.r)/g.P/(i && g!==x ? kept(g) : 1) : went[k] ? went[k][i] : 0)*q;
-      if(!sh){ for(k=j-1;!went[k];) k--; sh=held(y, _snapU(P*went[k][i]*q), y.H>0 && his0>0 ? 1.1 : 1.25)/P; }
-      f=function(z){ return z*sh; }; v=_snapU(f(P));
-    }
-    // The weeks of their own that come right after this one end with it, where it was clearly off the line; where it was beside it they go on as they are, moved as this one is.
-    if(!y.one) _setRowLoad(y.r, v, f);
-    else if(ends && run){ y.one=y.guess=false; if(y.P>0) _setRowLoad(y.r, v, function(z){ return z*(v/y.P); }); else { y.r.weight=v; delete y.r.weights; } }
-    else if(run && !y.far) _setRowLoad(y.r, _snapU(beside(y.P)), beside);
-    else {
-      _progOwn(y, v, first[j]);
-      // The coach moves the line under a number of the owner's that stays: what he has there goes with it (o.recFollow), or Use coach's brought back one of a line that is gone.
-      var h=o.recFollow && _rowTop(y.r)===y.P && y.r.rec && !y.r.rec.alone ? _hisTop(y.r) : 0;
-      if(h>0 && Math.abs(h-y.H)<0.05) _setRowLoad(y.r.rec, v, function(z){ return z*(v/h); });
-    }
-    y.L=v; n++;
+  W.forEach(function(w, j){ if(o.onlyThisWeek ? j===c : j>=c0) _progSettle(w, slot, name); });
+  if(!o.onlyThisWeek && !keep){
+    var R=_progRanked(W[c], slot, name), to=_progLoads(W, slot, name, c); R.forEach(function(r){ delete r.said; });
+    if(set && (J(to)!==J(was.loads) || J(now())!==J(was.reps))) R[0].said=Object.assign({reps:was.reps, now:JSON.parse(J(now())), was:was.loads, to:to}, o.markOwner && {mine:true}, was.over.length && {over:was.over}, base && {base:base}, lead.climbs && {climbs:lead.climbs});
   }
-  // The coach's own change: from here on the line is where he puts it. Over a stretch he wrote by itself (term) it goes on as far as the weeks after that have not come to him: 125 for his three weeks at 100 leaves them one.
-  if(o.recFollow) for(var j=W.length-1, h0=0, h1=0;j>=c;j--){
-    var y=line[j]; if(!y || !(y.L>0)) continue;
-    var h=y.H, to=y.term && h0>0 && h>0 ? h*h1/h0 : 0; y.term=to>0 && (h>y.P ? to-y.L : y.L-to)>=pl/2; y.H=y.term ? to : y.L; if(y.work){ h0=h; h1=y.H; }
-  }
-  place(line);
   return n;
 }
+// One row's line, l: it comes to N in week c. Later working weeks keep the programme's
+// own steps: within ±25% the same plates are added to each week, a bigger
+// change scales. Deload weeks keep their share of the working week before them.
+// When the reps change in the same edit, weeks that keep their own rep scheme
+// follow by estimated 1RM (a 4×8 deload after a 5×5 edit is not given the
+// 5×5 load). A row the coach held flat climbs like the day's accessories
+// unless climb:'hold'. o.reps: its repetitions before; o.lead: what holds for the heaviest row holds for the others.
+function _progCarryLine(cr, slot, name, l, c, N, o){
+  var x0=l[c], row=x0.r, J=JSON.stringify, pl=_plateLb(), n=1, P0=x0.P, Pc=x0.L, share=function(y){ return P0>0 ? y*(N/P0) : N; };
+  N=N>0 ? _snapU(N) : 0;
+  if(o.markOwner) _markRec(row);
+  if(o.onlyThisWeek){ if(!x0.a || Math.abs(N-P0)>0.05){ _setRowLoad(row, N, share); _progAlone(x0, N); } return 1; }   // the number that week has already is nothing new
+  var repsNew=x0.reps, repsOld=o.reps==null ? repsNew : o.reps, own=x0.a && J(row.reps)!==J(repsNew);
+  if(o.way>0 && P0>N+0.05) _progPut(x0, N);   // five more on another day: a heavier number this one has for the week stays, over its line
+  else { _setRowLoad(row, N, share); if(own) row.alone={at:N, reps:repsNew, own:N, was:N}; else delete row.alone; }   // repetitions said of this week alone stay in it
+  if(o.stay) return n;
+  if(!(N>0)){ l.forEach(function(x, j){ if(j>c && x){ if(o.markOwner) _markRec(x.r); x.r.weight=0; delete x.r.weights; delete x.r.alone; n++; } }); return n; }
+  var later=l.filter(function(x, j){ return x && j>c && x.work; }), flat=Pc>0 && Math.abs(N-Pc)>0.05 && later.length>0 && later.every(function(x){ return Math.abs(x.L-Pc)<=0.05; });
+  // Only an owner's edit turns a held-flat row into a climbing one; the keyless
+  // +5, the plateau reset and the coach move a flat row as a flat row. (o.climbs: the number takes the place of such a one of the owner's. One they hold stays held, but where the sheet has asked them anew.)
+  if(!(Pc>0) || o.climb || (flat && (o.markOwner || o.climbs))){ o.lead.climbs=o.climb==='hold' ? 'hold' : 'up'; return n+_progClimb(cr, slot, name, c, N, Object.assign({}, o, {Pc0:Pc, line:l})); }
+  var lead=o.lead, by=N/Pc, d1=N-Pc, q=lead.q=lead.q||by, band=(q>=0.75 && q<=1.25), changed=J(repsOld)!==J(repsNew), e1q=_e1(N,repsNew,name)/Math.max(0.0001,_e1(Pc,repsOld,name));
+  // One limit, upwards. A number said in a lighter stretch of the plan says nothing of how heavy the weeks after it may be: 190 there for 100, with the
+  // plan's 187.5 to come, wrote 357.5. Where the plain rule would make far more of one, the weeks to come get no more than they had, or than the new number
+  // with the plan's own climb once it is back at its level.
+  var back=lead.l || !(N>Pc) ? -1 : _progLevel(l, c, Pc), U=back<0 ? null : l[back];
+  var top=function(x){ var b=Math.max(x.L, U.L); return Math.max(b, (N+b-U.L)*_e1(1,repsNew,name)/_e1(1,x.reps,name)); };
+  var rule=function(limit){
+    var prevOld=limit ? U.L : Pc, prevNew=limit ? top(U) : N;
+    return l.map(function(x, j){
+      if(j===c){ prevOld=limit ? U.L : Pc; prevNew=limit ? top(U) : N; return null; }
+      if(!x || !(x.L>0) || (j<c && !(j>=o.since))) return null;   // o.since: a working weight passes over a week with a lower number of its own and starts in the next one. The lines go along from the first on, a deload between them too
+      var of=limit && x.L>prevOld-0.05 ? [U.L, top(U)] : [prevOld, prevNew], sh=of[0]>0 ? of[1]/of[0] : by, f, v;   // a deload no lighter than the light week before it is not that one's
+      if(changed && J(x.reps)!==J(repsNew) && (x.work || !limit)) f=function(y){ return y*e1q; };
+      else if(!x.work) f=function(y){ return y*sh; };
+      else if(band) f=function(y){ return y+d1; };
+      else f=function(y){ return y*by; };
+      v=_snapU(f(x.L));
+      if(limit && x.work && v>top(x)){ v=_snapU(top(x)); f=function(y){ return y*(v/x.L); }; }
+      if(x.work){ prevOld=x.L; prevNew=v; }
+      return {v:v, f:f};
+    });
+  };
+  var to=rule(false);
+  if(U && to.some(function(t, j){ return t && j>c && l[j].work && t.v>1.1*top(l[j]) && t.v>top(l[j])+2.5*pl; })){ to=rule(true); lead.by=to.map(function(t, j){ return t ? t.v/l[j].L : 0; }); }
+  else if(lead.by) to=l.map(function(x, j){ var g=lead.by[j]; return g && x && x.L>0 ? {v:_snapU(x.L*g), f:function(y){ return y*g; }} : null; });   // the heaviest row's were held: the others' go with it
+  lead.l=l;
+  to.forEach(function(t, j){
+    var x=l[j]; if(!t) return;
+    if(o.markOwner) _markRec(x.r);
+    if(o.recFollow && x.a && x.r.rec) _progFollow(x, t.v);
+    _progPut(x, t.v, t.f); if(j>c) n++;
+  });
+  return n;
+}
+// The coach moves a lift through a week the owner has a number of their own in: his version of that week is on the line as the others are.
+function _progFollow(x, v){
+  var h=x.r.rec, a=h.alone; if(!a && !(_rowTop(h)>0)) return;
+  if(a) a.at=v; _progShow(h, a ? _aloneLb(a, x.work) : v);
+}
+// The line's repetitions of an exercise by week, taken before they are changed together with its load (o.repsWas).
+function _progReps(cr, slot, name, at){ return _progLine(cr.weeks, slot, name, at).map(function(x){ return x && x.reps!=null ? JSON.parse(JSON.stringify(x.reps)) : null; }); }
 // SETS / REPS / RPE: week c takes the new value; a later working week follows
 // only where it held what week c held before (a later block with its own scheme
 // keeps it); every:true changes every later working week. Deload weeks keep
-// theirs, their sets capped at the new working sets.
-// The repetitions of an exercise by week, taken before they are changed together with its load: what its line is read by then (o.repsWas).
-function _progReps(cr, slot, name, at){ return cr.weeks.map(function(w){ var r=(at||_progHeavy)(w, slot, name); return r && r.reps!==undefined ? JSON.parse(JSON.stringify(r.reps)) : null; }); }
+// theirs, their sets capped at the new working sets. Repetitions said of one week alone are
+// that week's: the line keeps its own (row.alone), and it is the line's that the others go by.
 function _progSetScheme(cr, slot, name, c, field, val, o){
   o=o||{};
   // Of an exercise in two rows of a day it is the first, or the one it stands at (o.top: the Coach's tool, which tells the Coach that one).
-  var W=cr.weeks, at=o.top ? _progHeavy : _progRow, row=at(W[c],slot,name); if(!row) return 0;
-  var old=JSON.stringify(row[field]), n=0;
+  var W=cr.weeks, l=_progLine(W, slot, name, o.top ? _progHeavy : _progRow), x0=l[c], J=JSON.stringify, n=0; if(!x0) return 0;
+  var reps=field==='reps', of=function(x){ return reps ? x.reps : x.r[field]; }, old=J(of(x0)), own=J(x0.r.reps), copy=function(){ return JSON.parse(J(val)); };
   var put=function(r){   // o.last: the open workout's card, whose last sets go
     if(o.markOwner) _markRec(r);
-    if(field==='sets' && !o.last) _setRowSets(r, val); else r[field]=JSON.parse(JSON.stringify(val));
+    if(field==='sets' && !o.last) _setRowSets(r, val); else r[field]=copy();
     n++;
   };
-  put(row);
-  if(o.onlyThisWeek || (o.markOwner && !o.every && _isDeloadWk(W[c]))) return n;   // a lighter week is its own, as with a load (_progCarryLoad)
+  put(x0.r);
+  if(o.onlyThisWeek || (o.markOwner && !o.every && !x0.work)){ if(reps && !(x0.a && own===J(val))) _progAlone(x0, x0.P); return n; }   // a lighter week is its own, as with a load (_progCarryLoad); what it has already is nothing new
+  if(reps && x0.a) x0.a.reps=copy();
   for(var j=c+1;j<W.length;j++){
-    var r=at(W[j],slot,name); if(!r) continue;
-    if(_isDeloadWk(W[j])){
-      if(field==='sets' && (parseInt(r.sets)||0)>(parseInt(val)||0)) put(r);
+    var x=l[j]; if(!x) continue;
+    if(!x.work){
+      if(field==='sets' && (parseInt(x.r.sets)||0)>(parseInt(val)||0)) put(x.r);
       continue;
     }
-    if(o.every || JSON.stringify(r[field])===old) put(r);
+    if(!o.every && J(of(x))!==old) continue;
+    if(reps && x.a){ var its=J(x.r.reps)!==J(x.reps); if(o.markOwner) _markRec(x.r); x.a.reps=copy(); if(its && !o.every) continue; }
+    put(x.r);
   }
   return n;
 }
@@ -14456,14 +14470,12 @@ function _progSetScheme(cr, slot, name, c, field, val, o){
 // accessory (or main) rows relative to week b (default c); null when the day has none.
 function _progBorrowShape(cr, slot, c, name, main, b){
   if(b==null) b=c;
-  var W=cr.weeks, lines=_progLifts(W[b], slot).filter(function(r){ return r.name!==name && r.main===!!main; }).map(function(r){
-    return _progLine(W, Math.min(b, c), function(w){ return _progHeavy(w, slot, r.name); }); }).filter(function(l){ return l[b].L>0; });
+  var W=cr.weeks, lines=_progLifts(W[b], slot).filter(function(r){ return r.name!==name && r.main===!!main; }).map(function(r){ return _progLine(W, slot, r.name); }).filter(function(l){ return l[b].L>0; });
   if(!lines.length) return null;
   var shape={};
   for(var j=c;j<W.length;j++){
     if(j===b) continue;
-    // what the owner typed for a lighter week is of that lift alone: another one has the share the coach gave it there
-    var rs=lines.map(function(l){ var x=l[j], y=l[b]; return !x ? 0 : !x.work && x.H>0 && y.H>0 ? x.H/y.H : x.L/y.L; }).filter(function(x){ return x>0; });
+    var rs=lines.map(function(l){ return l[j] ? l[j].L/l[b].L : 0; }).filter(function(x){ return x>0; });
     if(rs.length) shape[j]=_median(rs);
   }
   return shape;
@@ -14626,32 +14638,33 @@ function _progHisName(w, slot, was, to, rows, swp){
   };
   if(ord.some(ofIt)) w.ord[slot]=ord.filter(function(n){ return two || ofIt(n) || (''+n).replace(/\n$/, '')!==to; }).map(function(n){ return ofIt(n) ? (two ? to+'\n' : to) : n; });
 }
+// SWAP A for B from week c on (o.onlyThisWeek: week c alone). In weeks where B is
+// already on the day (a coach rotation) A is dropped instead of doubling B, and an
+// owner's swap keeps it for Use coach's and Reset (it was gone for good). Loads
+// keep A's shape at B's level: N (lb) typed, else B's known load, else A's own
+// curve if B has none.
 function _progSwap(cr, slot, from, to, c, N, o){
   o=o||{};
   var W=cr.weeks;
   if(_progRow(W[c],slot,to)) return -1;
   var r0=_progHeavy(W[c],slot,from); if(!r0) return 0;   // in two rows of a day it is one lift still: each comes along, with its share of the weight
-  // The line of each of its rows. The weeks after this one are measured by this one's place on it (base; 0 where none of them has a weight), each of them by its own.
-  var lines=_progLines(W, c, slot, from);
-  var x0=lines[0][c], Pc=x0.P, later=lines[0].filter(function(x, j){ return j>c && x.work; });
-  // A lighter week the owner has changed is measured by the coach's number there, as long as most of the weeks to come stand at his.
-  if(N>0 && !o.workScale && !x0.work && !x0.at && later.filter(function(x){ return x.at; }).length*2>later.length) lines.forEach(function(l){ var x=l[c]; if(x && x.H>0) x.L=x.H; });
-  var base=o.onlyThisWeek ? Pc : later.length && !later.some(function(x){ return x.L>0; }) ? 0 : x0.L;
-  var asis=!(N>0), work=!!o.workScale || asis, run=x0.one, ends=x0.far;   // asis: nobody typed a number, and a light week stays one
-  if(asis && !o.bare) N=_knownLoadLb(to, cr, c);   // o.bare: the owner typed that it has none
+  // The new load takes the place of the line's here (_progLine), and every later week goes by that share, one with a number of its own as well.
+  // This week does too, unless its load was typed: then it is on the line again. For this week alone it takes the place of the load it has.
+  var x0=_progOf(W[c], r0), said=N>0, work=!!o.workScale || !said, Pc=o.onlyThisWeek ? x0.P : x0.L;
+  if(!(N>0) && !o.bare) N=_knownLoadLb(to, cr, c);   // o.bare: the owner typed that it has none
   var Nw=N;
   // A working weight (B's known load, or o.workScale: the coach's) swapped in during a deload
   // week is the deload's share of it, read off A (deload row / working row). Taken as the
   // deload's own load it put every later week ~1.45x over anything lifted.
   if(work && N>0 && _isDeloadWk(W[c])){
-    var b=_progWorkWk(W, c, slot, from), Pb=b>=0 ? _progLine(W, Math.min(b, c), function(w){ return _progHeavy(w, slot, from); })[b].L : 0;
+    var b=_progWorkWk(W, c, slot, from), Pb=b>=0 ? _progOf(W[b], _progHeavy(W[b], slot, from)).L : 0;
     var sh=(Pc>0 && Pb>0) ? null : (_progBorrowShape(cr, slot, c, from, false, b) || _progBorrowShape(cr, slot, c, from, true, b));
     N=N*((Pc>0 && Pb>0) ? Pc/Pb : ((sh && sh[c]!=null) ? sh[c] : 0.6));
   }
+  if(said && !o.onlyThisWeek) _progEnds(W, slot, from, c, o);
   var n=0, end=o.onlyThisWeek?c+1:W.length, put={};
   for(var j=c;j<end;j++){
-    var w=W[j]; if(!(Pc>0) && !(base>0) && !_rtTied(w, slot, from)) _progMergeLift(w, slot, from);   // rows with no weight, of which one weight would be the first's alone
-    if(j>c && lines[0][j] && lines[0][j].work && !lines[0][j].one) run=false;
+    var w=W[j]; if(!(Pc>0) && !_rtTied(w, slot, from)) _progMergeLift(w, slot, from);   // rows with no weight, of which one weight would be the first's alone
     var rows=((w && w[slot])||[]).filter(function(r){ return r && r.name===from; }); if(!rows.length) continue;
     // The coach's swap is the programme's version: a removed superset opener comes back to the
     // new partner, a removed partner to the new opener (Restore left them unpaired).
@@ -14660,39 +14673,32 @@ function _progSwap(cr, slot, from, to, c, N, o){
     rows.forEach(function(r){ var n=r.rec && r.rec.name; if(n && n!==from) swp.push(n); if(n && !_progRow(w, slot, n) && !kept.some(function(x){ return x && x.row && x.row.name===n; })) was.push(n); });
     if(!o.markOwner) _progHisName(w, slot, was, to, rows, swp);
     n++;
-    if(j>c && _progRow(w,slot,to)){ rows.forEach(function(r){ _progDrop(w, slot, w[slot].indexOf(r), {coach:!o.markOwner, swap:to, mainTo:to}); }); lines.forEach(function(l){ delete l[j]; }); continue; }
+    if(j>c && _progRow(w,slot,to)){ rows.forEach(function(r){ _progDrop(w, slot, w[slot].indexOf(r), {coach:!o.markOwner, swap:to, mainTo:to}); }); continue; }
     put[j]=1;
     rows.forEach(function(r){
       if(o.markOwner) _markRec(r);
-      var P=_rowTop(r), x=lines.map(function(l){ return l[j]; }).filter(function(q){ return q && q.r===r; })[0]||{P:P, L:P}, own=P, by=base;
-      r.name=to;
+      var x=_progOf(w, r);
+      r.name=to; delete r.said;
       // A load for each set keeps its steps under the new one's own weight, which is its heaviest set's: read as the first
       // set's, a 70 lb dumbbell in the place of 135, 185 and 225 became 70, 95 and 117.5.
-      if(N>0 && base>0){
-        // This week has what was said, unless nobody said a number and it is a light one; the weeks of their own right after it end with it or go along, as in _progCarryLoad.
-        if(!o.onlyThisWeek && (j===c ? !(asis && x0.far) : run && ends && !asis)){ own=x.L; x.one=false; }
-        else if(j>c && run && !ends && !asis && x.one) by=x0.P;
-        lines.forEach(function(l){ var g=l[j]===x && l[x.by]; if(g && _rowTop(g.r)>0) by=g.P*N/_rowTop(g.r); });
-        if(own>0 && P>0) _setRowLoad(r, _snapU(own*N/by), function(y){ return y*(own/P)*N/by; });
-        else if(own>0){ r.weight=_snapU(own*N/by); delete r.weights; }
-        x.L=_snapU(x.L*N/base);
+      if(!(N>0)){ r.weight=0; delete r.weights; delete r.alone; }
+      else if(!(Pc>0)){ delete r.alone; if(j===c){ r.weight=_snapU(N); delete r.weights; } }
+      else {
+        if(o.onlyThisWeek || (j===c && said)){ if(!o.onlyThisWeek) _progShow(r, x.L); delete r.alone; x=_progOf(w, r); }
+        _progTimes(x, N/Pc);
       }
-      else if(N>0 && j===c && P>0){ _setRowLoad(r, _snapU(P*N/Pc), function(y){ return y*N/Pc; }); x.L=N; x.one=false; }   // none of the weeks after it has a weight: this one has what was typed all the same
-      else if(N>0 && j===c && !(Pc>0)){ r.weight=_snapU(N); delete r.weights; }
-      else if(!(N>0)){ r.weight=0; delete r.weights; x.one=false; }
-      if(_heldLift(to)!==_heldLift(from)){ r.reps=0; r.reps=x.reps=_weekScheme(w, !!r.isMain, to).reps; }   // twelve crunches are no plank of twelve seconds
-      if(o.onlyThisWeek) delete r.alone;   // it was the other one's
+      if(_heldLift(to)!==_heldLift(from)){ r.reps=0; r.reps=_weekScheme(w, !!r.isMain, to).reps; if(r.alone) r.alone.reps=r.reps; }   // twelve crunches are no plank of twelve seconds
     });
     // an owner's swap to one that is off is the owner's row, and the coach's stays to be had back, unless it is a swap back
     if(!o.markOwner) _progHisAgain(w, slot, to); else if(rows.some(function(r){ return r.rec && r.rec.name===to; })) _progOutSpent(w, slot, to);
   }
-  if(o.onlyThisWeek) _progLend(W, slot, to, c); else _progPlace(lines[0]);
+  if(o.onlyThisWeek) _progLend(W, slot, to, c);
   // a week that has the new one already keeps what it has there
-  if(N>0 && !(base>0) && !o.onlyThisWeek){
-    var rank=W.map(function(w, j){ return j>c && put[j] ? _progRanked(w, slot, to) : []; }), had=rank.map(function(l){ return _rowTop(l[0]); });
+  if(N>0 && !(Pc>0) && !o.onlyThisWeek){
+    var rank=W.map(function(w, j){ return j>c && put[j] ? _progRanked(w, slot, to) : []; }), val=function(r){ return _rowTop(r); }, had=rank.map(function(l){ return val(l[0]); });
     var aside=function(as){ rank.forEach(function(l){ l.slice(1).forEach(function(r){ r.name=as; }); }); };
     aside(to+'\u0001'); _progClimb(cr, slot, to, c, _snapU(Nw), {markOwner:o.markOwner, Pc0:0, added:put}); aside(to);
-    _progBeside(rank, had, 1, o);   // the second row kept the weight of the one before it: 160 lb of a row for an Arnold press
+    _progBeside(rank, had, 1, o, val, W);   // the second row kept the weight of the one before it: 160 lb of a row for an Arnold press
   }
   return n;
 }
@@ -14712,6 +14718,7 @@ function _commitRoutine(mutate, o){
   _progSsRec(cr); _progMarks(cr);
   // What it would be is what it is (o.same says so): nothing is written, said or drawn, and nobody's restore point goes for it. No room is false, this is 0.
   var prev=JSON.parse(raw); if(_progSame(cr, prev)){ o.same=true; return 0; }
+  _progHad(prev, cr); _progGone(prev, cr);
   // o.keepBackup: no undo point (a units switch moved the plates under a coach reply's Undo and
   // Restore previous programme, which then gave back the switch, not the reply)
   if(!o.keepBackup && (!o.scope || o.scope!==_routineScope)){
@@ -14734,6 +14741,23 @@ function _commitRoutine(mutate, o){
   });
   return res===undefined ? true : res;
 }
+// The rows beside the heaviest once that one has its new load, but for the first k of each week, moved by themselves: each keeps its share of it. Where none
+// of them had a weight (was: what the heaviest stood at) all have the new one: the first alone took it, and one with a weight beside one without can be
+// changed no more (web 20261230-13).
+function _progBeside(rank, was, k, o, val, W){
+  var n=0;
+  rank.forEach(function(l, j){
+    var top=val(l[0], j), g=was[j]>0 ? top/was[j] : 1, none=!(was[j]>0) && top>0; if(g===1 && !none) return;
+    l.slice(k).forEach(function(r){
+      var x=_progOf(W[j], r); if(!(val(r, j)>0) && !none) return;
+      if(o.markOwner) _markRec(r);
+      if(none){ r.weight=top; delete r.weights; if(o.onlyThisWeek) _progAlone(x, top); }
+      else if(g>0) _progPut(x, _snapU(x.L*g), function(y){ return y*g; }); else { r.weight=0; delete r.weights; delete r.alone; }
+      n++;
+    });
+  });
+  return n;
+}
 // By name, every slot that holds the lift, each on its own curve (keyless
 // progression, the plateau reset and the coach's set_exercise_weight). A week that names no
 // load for it is lifted at the working weight: the programme moves from its first week with one
@@ -14745,78 +14769,42 @@ function _commitRoutine(mutate, o){
 // without one had last week (a day that names one stands on it: a plan can step back).
 // Shares read off another week were wrong three times over: a plan climbs, dips, and lets its
 // days take the heavy one by turns (spec 147 holds this one to 600 programmes at random). The +5
-// never takes a load down (a week without one before a plan that gives more already).
-// The rows of one lift on one day from week c on: the heaviest comes to N, the others keep their share of it. Each is moved by itself, under a
-// name of its own for as long as that takes, and goes with the row of its rank in the later weeks. One done with the body alone stays so.
-function _progCarryRows(cr, slot, name, c, N, o){
-  N=N>0 ? _snapU(N) : 0;   // on its plates first, as where the rows are one: the lighter row's is its share of that
-  var all=cr.weeks.map(function(w){ return _progRanked(w, slot, name); }), rank=all.map(function(l, j){ return j<c ? [] : l; });
-  // what each stands at: this week's own load where only that changes, else its place on the line of the weeks after it (_progCarryLoad)
-  var lines=_progLines(cr.weeks, o.since===undefined ? c : Math.min(o.since, c), slot, name, o.way || o.lifted ? c : undefined, o.repsWas);
-  if(_progGuess(lines[0][c], N, o, lines[0])) lines.slice(1).forEach(function(l){ var y=l[c]; if(y){ y.one=y.far=y.guess=false; y.L=y.P; } });   // what goes for the first row goes for the others
-  var at=rank[c].map(function(r, i){ var x=lines[i][c]; return o.onlyThisWeek ? x.P : o.way || o.lifted ? Math.max(x.P, x.L) : x.L; });
-  var T=at[0], some=T>0 ? at.map(function(p, i){ return i; }).filter(function(i){ return at[i]>0; }) : [0], own=name+'\u0001', first=o.top ? rank[c][0] : _progRow(cr.weeks[c], slot, name), n=0, was=rank.map(function(l){ return _rowTop(l[0]); });
-  some.forEach(function(i){
-    var mine=all.map(function(l){ return l[i]; }).filter(Boolean), ox={}; Object.keys(o).forEach(function(k){ ox[k]=o[k]; }); ox.line=lines[i]; if(i){ ox.first=lines[0]; ox.q0=T>0 ? N/T : 0; ox.q1=was[c]>0 ? N/was[c] : 0; }   // by pounds or by the share: as the heaviest goes, whatever the plates make of this one's own (_progCarryLoad)
-    if(rank[c][i]!==first) delete ox.repsOld;   // what is changed of its reps is that one row's
-    mine.forEach(function(r){ r.name=own; });
-    n+=_progCarryLoad(cr, slot, own, c, N>0 ? N*(T>0 ? at[i]/T : 1) : 0, ox);
-    mine.forEach(function(r){ r.name=name; if(r.rec && r.rec.name===own) r.rec.name=name; });
-  });
-  return n+_progBeside(rank, was, some.length, o);
-}
-// The rows beside the heaviest once that one has its new load, but for the first k of each week, moved by themselves: each keeps its share of it. Where none
-// of them had a weight (was: what the heaviest stood at) all have the new one: the first alone took it, and one with a weight beside one without can be
-// changed no more (web 20261230-13).
-function _progBeside(rank, was, k, o){
-  var n=0;
-  rank.forEach(function(l, j){
-    var top=_rowTop(l[0]), g=was[j]>0 ? top/was[j] : 1, none=!(was[j]>0) && top>0; if(g===1 && !none) return;
-    l.slice(k).forEach(function(r){
-      var p=_rowTop(r); if(!(p>0) && !none) return;
-      if(o.markOwner) _markRec(r);
-      if(none){ r.weight=top; delete r.weights; }
-      else if(g>0) _setRowLoad(r, _snapU(p*g), function(y){ return y*g; }); else { r.weight=0; delete r.weights; }
-      n++;
-    });
-  });
-  return n;
-}
+// never takes a load down (a week without one before a plan that gives more already), and the 10% never takes one up, unless the
+// lift is trained over its plan: then it is the plan that takes the new load.
+// Both leave a week with a lower number of its own as it is, as they leave a deload, and start in the next one.
 function _progCarryByName(cr, name, c, N, o){
-  var n=0, low=String(name).toLowerCase(), was=[], days=[], way=(o&&o.way)||0;
-  // What it stands at there: on the line, for a week of its own (_progLine); the +5 and the 10% are off the heavier of both, and leave a light week as it is, as they leave a deload.
-  var lines={}, at=function(k, nm, j){ var l=lines[k+'|'+nm]; if(!l){ l=lines[k+'|'+nm]=_progLine(cr.weeks, 0, function(w){ return _progHeavy(w, k, nm); }); if(way) _progNow(l, c); } return l[j]; };
-  var load=function(k, nm, j){ var x=at(k, nm, j); return x && x.work ? (way ? Math.max(x.P, x.L) : x.L) : 0; }, light=function(k, nm, j){ var x=at(k, nm, j); return x.far && x.P<x.L; };
+  var n=0, low=String(name).toLowerCase(), was=[], days=[], way=(o&&o.way)||0, lines={};
+  var at=function(k, nm, j){ return (lines[k+'|'+nm]=lines[k+'|'+nm] || _progLine(cr.weeks, k, nm))[j]; };
+  var load=function(k, nm, j){ var x=at(k, nm, j); return !x || !x.work || (way && _progOff(x)<0) ? 0 : x.L||x.P; };   // its line, or, where that names no load, the number that week has of its own
   // o.recFollow (the coach's set_exercise_weight): the load is the programme's version, so a marked
   // row's coach original takes it too. A mark that only moved the main tag read as the owner's edit
   // ("[edited by the user; you had 4x8 @ 160 lb]") once the coach changed the load.
   if(o && o.recFollow) (cr.weeks||[]).forEach(function(w, j){
-    if(j>=c && w) LIFT_KEYS.forEach(function(k){ ((w[k])||[]).forEach(function(e){ if(e && e.rec && e.rec.name===e.name && String(e.name).toLowerCase()===low) was.push([e, JSON.stringify([e.weight, e.weights||null]), k, j]); }); });
+    if(j>=c && w) LIFT_KEYS.forEach(function(k){ ((w[k])||[]).forEach(function(e){ if(e && e.rec && e.rec.name===e.name && String(e.name).toLowerCase()===low) was.push([e, k, j]); }); });
   });
   LIFT_KEYS.forEach(function(k){
     ((cr.weeks[c]&&cr.weeks[c][k])||[]).forEach(function(e){
       if(!e || String(e.name).toLowerCase()!==low || days.some(function(d){ return d.k===k && d.name===e.name; })) return;
-      var js=[]; for(var j=c;j<cr.weeks.length;j++) if(load(k, e.name, j)>0) js.push(j);
-      if(way) js=js.filter(function(i){ return !light(k, e.name, i); });   // none left: the last working week is a light one of its own, and stays as it is
-      if(js.length) days.push({k:k, name:e.name, j:js[0], P:load(k, e.name, js[0])});
+      for(var j=c, s=-1;j<cr.weeks.length;j++){
+        var P=load(k, e.name, j), x=at(k, e.name, j); if(s<0 && x && x.work && x.L>0) s=j;
+        if(P>0){ days.push({k:k, name:e.name, j:j, P:P, since:s}); return; }
+      }
     });
   });
   var j0=Math.min.apply(null, days.map(function(d){ return d.j; })), T=days.reduce(function(m, d){ return d.j===j0 ? Math.max(m, d.P) : m; }, 0);
   var near=function(x){ if(x>0 && Math.abs(o.from-x)<Math.abs(o.from-T)) T=x; };
   if(way && days.some(function(d){ return d.j>j0; })) days.forEach(function(d){ near(d.P); near(load(d.k, d.name, c+1)); if(d.j>j0) near(load(d.k, d.name, c-1)); });
-  // Up is up, and down is down: a week that is planned lower than the 10% off stays, unless the lift is trained over its plan. Then it is the plan that takes the new load.
-  var over=way<0 && o.from>(days.reduce(function(m, d){ return Math.max(m, _plannedLb(cr.weeks, c, d.name)); }, 0)||T)+0.05;
+  var over=way<0 && o.from>(_plannedLb(cr.weeks, c, name)||T)+0.05;
   days.forEach(function(d){
-    var v=way ? N*(d.P/T) : N, od={}; Object.keys(o||{}).forEach(function(k){ od[k]=o[k]; }); if(way) od.since=Math.max(c+1, j0);   // a day that starts later than another: its light weeks from there on
-    if(!way || over || (_snapU(v)-d.P)*way>0) n+=_progCarryLoad(cr, d.k, d.name, d.j, v, od);
+    var v=way ? N*(d.P/T) : N, go=!way || over || (_snapU(v)-d.P)*way>0;
+    if(go) n+=_progCarryLoad(cr, d.k, d.name, d.j, v, Object.assign({}, o, {named:true}, way && {since:d.since}));
+    else if(way<0 && at(d.k, d.name, d.j).P>_snapU(v)+0.05) n+=_progCarryLoad(cr, d.k, d.name, d.j, v, {onlyThisWeek:true});   // 10% off a heavier number of this week alone that is no less than its line: that number comes down, no other week goes up
   });
+  // His own version of a week the owner has a number of their own in went along with the line (_progFollow); elsewhere what stands there now is his.
   was.forEach(function(p){
-    var e=p[0]; if(!e.rec) return;
-    // One that has the line's own load already is his from here on too; one for that week alone is not, nor a light week before the one it starts in.
-    if(JSON.stringify([e.weight, e.weights||null])===p[1] && (e.alone || !(_rowTop(e)>0) || !days.some(function(d){ return d.k===p[2] && d.name===e.name && d.j<=p[3]; }))) return;
-    e.rec.weight=e.weight;
+    var e=p[0]; if(!e.rec || e.alone || !(_rowTop(e)>0) || !days.some(function(d){ return d.k===p[1] && d.name===e.name && d.j<=p[2]; })) return;
+    e.rec.weight=e.weight; delete e.rec.alone;
     if(Array.isArray(e.weights)) e.rec.weights=e.weights.slice(); else delete e.rec.weights;
-    if(e.alone!==undefined) e.rec.alone=e.alone; else delete e.rec.alone;
     _progUnmark(e);
   });
   return n;
@@ -14988,7 +14976,7 @@ function _progSsRec(cr){
 // coach's lift is on the day already as another changed row (that one is the
 // owner's to change first).
 function _progUseCoach(cr, slot, name, c){
-  var W=cr.weeks, n=0, done=[];
+  var W=cr.weeks, n=0, done=[], said=[];
   for(var j=c;j<W.length;j++){
     var list=W[j]&&W[j][slot]; if(!Array.isArray(list)) continue;
     for(var i=0;i<list.length;i++){
@@ -15004,12 +14992,13 @@ function _progUseCoach(cr, slot, name, c){
         var dup=-1; if(back.name!==name) list.forEach(function(x, d){ if(dup<0 && x && x!==r && x.name===back.name && done.indexOf(x)<0) dup=d; });
         if(dup>=0){ if(list[dup].rec!==null) return -1; _progOutShift(W[j], slot, dup, -1); list.splice(dup,1); i=list.indexOf(r); }
         if(back.ss && _progSsOut(W[j], slot, r)) back.ss=false;   // its partner is still out: Restore pairs them
-        list[i]=back; done.push(back); _progSettleMain(list, back); if(back.name!==name) _progOutSpent(W[j], slot, back.name);
+        list[i]=back; done.push(back); if(back.name===name) said.push([j, back, r.said]); _progSettleMain(list, back); if(back.name!==name) _progOutSpent(W[j], slot, back.name);
         if(lent){ _progStandIn(list, r.mainBy ? null : back); if(back.rec && r.rec.ss) back.rec.ss=true; }   // one the owner made main in its place hands the tag back
       }
       n++;
     }
   }
+  _progSaidBack(W, slot, said, c, name);
   return n+_progRestoreOut(cr, slot, function(e){ return e.swap===name; }, c);
 }
 // The coach rows a week keeps for Restore: those whose lift is not on the day again
@@ -15039,7 +15028,7 @@ function _progRestoreOut(cr, slot, want, c){
 }
 // A whole day back to the coach's version from week c on, removed rows included.
 function _progResetSlot(cr, slot, c){
-  var W=cr.weeks, n=0;
+  var W=cr.weeks, n=0, said=[];
   for(var j=c;j<W.length;j++){
     var w=W[j]; if(!w) continue;
     var list=Array.isArray(w[slot])?w[slot]:[];
@@ -15050,7 +15039,7 @@ function _progResetSlot(cr, slot, c){
       if(r.rec){
         var b=JSON.parse(JSON.stringify(r.rec)); delete b.rec;
         if(b.ss && _progSsOut(w, slot, r)) b.ss=false;   // its removed partner comes back right after it, paired
-        out.push(b); if(b.name!==r.name) swapped.push(b); n++; return;
+        out.push(b); if(b.name!==r.name) swapped.push(b); else said.push([j, b, r.said]); n++; return;
       }
       out.push(r);
     });
@@ -15081,6 +15070,7 @@ function _progResetSlot(cr, slot, c){
     if(ord){ out=_progOrdPut(out, ord); _progOrdGone(w, slot); }
     if(out.length || Array.isArray(w[slot])) w[slot]=out;
   }
+  _progSaidBack(W, slot, said, c);
   return n;
 }
 function _progMakeMain(cr, slot, name, c){
@@ -15420,7 +15410,7 @@ function _rtApply(cr, e){
   }
   // Of two rows that stay two, each with a weight, the other goes along by the same share (the load is told of the heavier one), and so where neither has one; beside one with none it is this one's alone.
   var both=two && cr.weeks[c][slot].every(function(r){ return !r || r.name!==name || (_rowTop(r)>0)===(_rowTop(_progHeavy(cr.weeks[c], slot, name))>0); });
-  var repsOld=JSON.parse(JSON.stringify(st.reps===undefined?null:st.reps)), repsWas=_progReps(cr, slot, name, two && !both && _progRow);
+  var repsWas=_progReps(cr, slot, name, _progRow);
   var so={markOwner:true, onlyThisWeek:only, every:e.every};
   var changed=function(k){ return e[k+'0']===undefined ? true : JSON.stringify(e[k])!==JSON.stringify(e[k+'0']); };
   if(changed('sets') && String(e.sets)!==String(st.sets)) n+=_progSetScheme(cr, slot, name, c, 'sets', e.sets, so);
@@ -15430,13 +15420,13 @@ function _rtApply(cr, e){
   // 96 is 95 on the plates: no change (it had made a lift that stands at 95 all along climb from there)
   var moved=wTouched && Math.abs(wLb-cur)>0.05 && Math.abs((wLb>0 ? _snapU(wLb) : 0)-cur)>0.05, to=moved ? wLb : cur;
   // the number of a week of its own is said to go on: that alone is a change
-  if(!e.swapTo && (moved || (cur>0 && e.scope0==='only' && !only))) n+=_progCarryLoad(cr, slot, name, c, both && cur>0 ? to*_rowTop(_progHeavy(cr.weeks[c], slot, name))/cur : to, {markOwner:true, onlyThisWeek:only, repsOld:repsOld, repsWas:repsWas, one:two && !both, climb:(e.climb==='hold'?'hold':undefined)});
+  if(!e.swapTo && (moved || (cur>0 && e.scope0==='only' && !only))) n+=_progCarryLoad(cr, slot, name, c, both && cur>0 ? to*_rowTop(_progHeavy(cr.weeks[c], slot, name))/cur : to, {markOwner:true, onlyThisWeek:only, repsWas:repsWas, one:two && !both, climb:(e.climb==='hold'?'hold':undefined)});
   if(e.at!==e.at0) n+=_progMove(cr, slot, name, e.at, c, {onlyThisWeek:only});
   return n;
 }
 // Every working week to come has it at this week's load.
 function _rtFlat(cr, key, name, c){
-  var l=_progLine(cr.weeks, c, function(w){ return _progRow(w, key, name); }), x=l[c], later=l.filter(function(y, j){ return j>c && y.work; });
+  var l=_progLine(cr.weeks, key, name, _progRow), x=l[c], later=l.filter(function(y, j){ return y && j>c && y.work; });
   return !!x && x.L>0 && later.length>0 && later.every(function(y){ return Math.abs(y.L-x.L)<=0.05; });
 }
 function _rtPreview(cr, e){
@@ -16027,18 +16017,20 @@ function _carryCandidates(sess){
   var wk=Math.min(cr.weeks.length, Math.max(1, weekForDate(sess.date)));
   // A deload session is judged against the working plan (its normal loads were always above
   // the deload's), and what the programme already asks for is read from a working week too.
-  // So is one of a week that was a light one for the lift alone (_progLine): 120 lb there is no weight to carry on where it stands at 185.
+  // So is one of a week with a lower number of its own (_progLine): 120 lb there is no weight to carry on where the lift stands at 185.
+  // What was lifted is held against what the plan had for it then (_progThen): 185 as planned is no weight to carry once the week has come down to 150 after it.
   var out=[];
   sess.exercises.forEach(function(ex){
     if(!ex || out.length>=2) return;
-    var ln=_progNow(_progLine(cr.weeks, 0, function(w){ return _progHeavy(w, slot, ex.name); }), wk-1);
-    var work=function(i){ while(i<cr.weeks.length && (_isDeloadWk(cr.weeks[i]) || (ln[i] && ln[i].far && ln[i].P<ln[i].L))) i++; return i<cr.weeks.length ? i : -1; };
+    var ln=_progLine(cr.weeks, slot, ex.name), most=function(x){ return Math.max(x.P, x.L); };
+    var work=function(i){ while(i<cr.weeks.length && (_isDeloadWk(cr.weeks[i]) || _progOff(ln[i])<0)) i++; return i<cr.weeks.length ? i : -1; };
     var pw=work(wk-1), c=pw<0 ? -1 : Math.min(cr.weeks.length, Math.max(pw+1, currentWeek))-1, nw=c<0 ? -1 : work(c); if(nw<0) return;   // carry from this week at the earliest
     if(!_isDeloadWk(cr.weeks[c])) c=nw;
     if(!ln[pw] || !ln[nw]) return;
-    var pr=ln[pw].r, P=Math.max(ln[pw].P, ln[pw].L), now=Math.max(ln[nw].P, ln[nw].L); if(!(P>0)) return;
+    var pr=ln[pw].r, now=most(ln[nw]), at=ln[wk-1], had=(cr.weeks[wk-1].had||{})[ex.name], then=had && had[sess.id]>0 && most(at||ln[pw])===_progMost(cr.weeks, wk-1, ex.name) ? had[sess.id] : 0, P=pw===wk-1 && then || most(ln[pw]); if(!(P>0)) return;
     var top=_prTop(ex); if(!top || !(top.w>0)) return;
-    if(ln[wk-1] && wDisp(top.w)-wDisp(ln[wk-1].P) < _plateStepDisp()-0.001) return;   // as planned in a light week of its own that stands over the weeks after it: 132.5 before 100 from next week on
+    if(at && wDisp(top.w)-wDisp(at.P) < _plateStepDisp()-0.001) return;   // as planned in a light week of its own that stands over the weeks after it: 132.5 before 100 from next week on
+    if(at && at.work && _progDown(then||most(at), now)) return;   // the plan goes down after it (heavy and light weeks by turns, or the owner took it down): what a heavy week's bar held is no measure for the lighter one
     var need=_repsNum(_rowTopReps(pr), ex.name); if(need>0 && !(top.r>=need)) return;   // the heaviest set's own: 3 at 245 are no miss of the 10 that open the lift
     if(wDisp(top.w)-wDisp(P) < _plateStepDisp()-0.001) return;   // at least a plate over the plan
     // the programme already asks for it: what a carry writes, on the plates (166 lb carried is 165,
@@ -16173,27 +16165,14 @@ function _nextRoundBuild(cr, until){
   var nr=JSON.parse(JSON.stringify(cr)), W=nr.weeks, pl=_plateLb(), inRound=_roundTest(cr), best={}, bestReps={}, rows=[], seen={};
   nr.cycle=(parseInt(cr.cycle,10)||1)+1;
   delete nr.away;   // the last round's weeks-away note: the new round's week 1 is its own (_awayWeeks)
-  // A week that had a number of its own is one like the others again: it was that week's. A light one of the plan is as light as it was before (low).
-  var light=Object.create(null);
-  LIFT_KEYS.forEach(function(k){
-    var names=Object.create(null); W.forEach(function(w){ ((w&&w[k])||[]).forEach(function(r){ if(r) names[r.name]=1; }); });
-    Object.keys(names).forEach(function(nm){   // each row's line read before one is written: of two rows the other may be the heavier then
-      var L=_progLines(W, 0, k, nm), to=[], put=[], prev=0;
-      L[0].forEach(function(x, j){
-        // One right before a change from a later week on goes to the line of its days: by the next week's load as it was when this was said, where that is nearer to the week before it.
-        var a=x.r.alone, v=a && a.of>0 ? a.of*a.next : 0, on=!x.one || x.guess ? 0 : v>0 && prev>0 && Math.abs(v-prev)<Math.abs(x.L-prev) ? v : x.L;
-        if(on) to[j]=on*(x.low||1)/x.L; if(x.work && x.L>0) prev=on||x.L;
-      });
-      L.forEach(function(l){ l.forEach(function(x, j){ if(to[j]>0) put.push([x, _snapU(x.L*to[j])]); }); });
-      put.forEach(function(p){ var x=p[0], v=p[1]; if(x.P>0) _setRowLoad(x.r, v, function(y){ return y*(v/x.P); }); else { x.r.weight=v; delete x.r.weights; } if(x.r.alone && !x.low) x.r.alone=0; });
-      // Which weeks are light ones is read before the marks go: a start that was too low, with 135 from week 2 on, is none, and by the loads alone it looks like one.
-      _progLine(W, 0, function(w){ return _progHeavy(w, k, nm); }).forEach(function(x, j){ if(x.far && x.P<x.L) light[k+'|'+nm+'|'+j]=1; });
-    });
-  });
-  // A new round is the programme's own version: no "edited by you" marks.
+  // A new round is the programme's own version: no "edited by you" marks. A week that had numbers of its own is one like the others again: they were that week's.
   W.forEach(function(w){
-    if(!w) return; delete w.recOut; delete w.ord;
-    LIFT_KEYS.forEach(function(k){ if(Array.isArray(w[k])) w[k].forEach(function(r){ if(r){ delete r.rec; delete r.alone; } }); });
+    if(!w) return; delete w.recOut; delete w.ord; delete w.had; delete w.gone;
+    LIFT_KEYS.forEach(function(k){ if(Array.isArray(w[k])) w[k].forEach(function(r){
+      if(!r) return;
+      var x=_progOf(w, r); if(x.a){ _progShow(r, x.L); if(x.reps!==undefined) r.reps=x.reps; }
+      delete r.rec; delete r.alone; delete r.said;
+    }); });
   });
   getSessions().forEach(function(s){
     if(!s || !Array.isArray(s.exercises) || !inRound(s.date, _cmpT(s))) return;
@@ -16210,7 +16189,7 @@ function _nextRoundBuild(cr, until){
         if(!r || !r.name || seen[k+'|'+r.name]) return;
         // Bodyweight and "your load" rows stay as they are; a lift first given a load in a
         // later week is re-based from that week (it used to be skipped and left off the sheet).
-        var main=!!r.isMain; r=_progHeavy(W[c], k, r.name); var P=_rowTop(r); if(!(P>0) || light[k+'|'+r.name+'|'+c]) return;   // a light first week stays one; read off the first of sets that climb, 135/185/225 became 202.5/277.5/337.5
+        var main=!!r.isMain; r=_progHeavy(W[c], k, r.name); var P=_rowTop(r); if(!(P>0)) return;   // read off the first of sets that climb, 135/185/225 became 202.5/277.5/337.5
         seen[k+'|'+r.name]=1;
         // A target with no number (Max, AMRAP) is judged at the reps its best set was done for:
         // read as 1 rep, it was re-based ~20% up and the sheet said "× 1".
@@ -16226,6 +16205,8 @@ function _nextRoundBuild(cr, until){
       });
     });
   }
+  // Nobody has said a number in it yet (_progLoads).
+  W.forEach(function(w){ if(w) LIFT_KEYS.forEach(function(k){ (Array.isArray(w[k])?w[k]:[]).forEach(function(r){ if(r) delete r.said; }); }); });
   return {routine:nr, rows:rows};
 }
 // A set round swapped in on its date or after it (not "Today") and the sessions already filed from
@@ -16506,7 +16487,7 @@ function _progMergeLift(w, slot, name, card){
   var rows=at.map(function(i){ return list[i]; }), head=rows[0];
   var loaded=rows.filter(function(r){ return parseFloat(r.weight)>0; }).length;
   if(loaded && loaded<rows.length) return false;
-  var bare=function(r){ var x=JSON.parse(JSON.stringify(r)); delete x.rec; return x; };
+  var bare=function(r){ var x=JSON.parse(JSON.stringify(r)); delete x.rec; delete x.said; return x; };
   // Its sets one after the other as the coach has them, also where the rows have come to stand the other way round.
   var ord=w.ord && w.ord[slot], his=ord ? _progOrdPut(list, ord).filter(function(r){ return rows.indexOf(r)>=0; }) : rows;
   var coach=his.filter(function(r){ return r.rec!==null; }).map(function(r){ return bare(r.rec||r); });
@@ -16515,7 +16496,7 @@ function _progMergeLift(w, slot, name, card){
   // A row paired with a repeat below it loses the pair, as the runner's card does.
   var pair=true;
   at.slice(1).forEach(function(i){ var p=list[i-1]; if(p===head) pair=false; else if(p && p.ss && rows.indexOf(p)<0){ p.ss=false; if(p.rec){ delete p.rec.ss; _progUnmark(p); } } });   // in his version too, where the two are one as well
-  var said=function(l){ return ((l.slice().sort(function(a, b){ return _rowTop(b)-_rowTop(a); })[0]||{}).alone); }, mark=said(rows), hisMark=said(coach), put=function(r, a){ if(a!==undefined) r.alone=a; else delete r.alone; };   // of a week of its own: the heaviest's, which the one row stands at
+  var said=function(l){ return ((l.slice().sort(function(a, b){ return _rowTop(b)-_rowTop(a); })[0]||{}).alone); }, mark=said(rows), hisMark=said(coach), put=function(r, a){ if(a) r.alone=Object.assign({}, a, {reps:r.reps}); else delete r.alone; };   // of a week with a number of its own: the heaviest's, which the one row stands at
   // card: the open workout's, which shows the sets as they stand on the day and names the one on screen by its number there.
   var m=_runnerFoldRepeats((card ? rows : his).map(bare))[0], turned=!!card && his.some(function(r, i){ return r!==rows[i]; });
   if(head.ss && pair) m.ss=true; else delete m.ss; put(m, mark);
@@ -16524,6 +16505,7 @@ function _progMergeLift(w, slot, name, card){
     if(m.rec){ if(opens && pair) m.rec.ss=true; else delete m.rec.ss; put(m.rec, hisMark); }
     _progUnmark(m);
   }
+  rows.forEach(function(r){ if(r.said) m.said=r.said; });   // what was typed there before (_progKept)
   list[at[0]]=m;
   for(var k=at.length-1;k>=1;k--){ _progOutShift(w, slot, at[k], -1); list.splice(at[k],1); }
   return true;
@@ -16552,35 +16534,36 @@ function _progRuns(r){
 // written back set by set. Applied to the whole row, a back-off edit rewrote every set at the top
 // set's load (185x8 became 225x10), and a back-off load scaled from the top set's.
 function _progEditRun(cr, slot, name, c, k, ed, o){
-  var W=cr.weeks, tmp=' '+name+' (run) ', made=[], n=0;   // a name no lift has: names are trimmed
-  var row=function(w){ return _progRow(w, slot, name); }, line=_progLine(W, c, row), said=JSON.parse(JSON.stringify(W)); _progPlace(_progLine(said, c, row));   // which weeks are ones of their own: read off the whole row
+  var W=cr.weeks, tmp=' '+name+' (run) ', made=[], n=0, J=JSON.stringify;   // a name no lift has: names are trimmed
   for(var j=c;j<W.length;j++){
     var list=W[j]&&W[j][slot], r=_progRow(W[j], slot, name); if(!r || !Array.isArray(list)) continue;
     var g=_progRuns(r), run=g.runs[k]; if(!run) continue;
-    var t={name:tmp, sets:run.at.length, reps:run.reps, weight:run.w, rpe:r.rpe}, h=r.rec && r.rec.name===r.name && _progRuns(r.rec).runs[k];
-    if(h) t.rec={name:tmp, sets:h.at.length, reps:h.reps, weight:h.w};   // what the coach has there
-    var top=run.w===_rowTop(r), a=row(said[j]).alone; if(h && r.rec.alone!==undefined) t.rec.alone=r.rec.alone;
-    if(a!==undefined) t.alone=top || !a.at ? a : Object.assign({}, a, {at:a.at*run.w/_rowTop(r)}, a.his ? {his:a.his*run.w/_rowTop(r)} : {});   // a load is told of the heaviest sets
-    list.push(t); made.push({list:list, r:r, g:g, run:run, t:t, top:top});
+    var t={name:tmp, sets:run.at.length, reps:run.reps, weight:run.w, rpe:r.rpe}, a=_progOf(W[j], r).a, top=_rowTop(r), s=top>0 ? run.w/top : 1;
+    if(a) t.alone={at:a.at*s, reps:run.reps, own:a.own*s, was:a.was*s};   // the note of a week with a number of its own is told of the heaviest sets: this run has its share
+    list.push(t); made.push({list:list, r:r, g:g, run:run, t:t, a:J(t.alone), top:run.w===top});
   }
   if(made.length && _progRow(W[c], slot, tmp)){
-    var t0=made[0].t, repsOld=t0.reps;
+    var t0=made[0].t, repsWas=_progReps(cr, slot, tmp);
     if(ed.reps!==undefined && String(ed.reps)!==String(t0.reps)) _progSetScheme(cr, slot, tmp, c, 'reps', ed.reps, o);
-    if(ed.weight>0 && Math.abs(ed.weight-(parseFloat(t0.weight)||0))>0.05) _progCarryLoad(cr, slot, tmp, c, ed.weight, {markOwner:true, repsOld:repsOld, onlyThisWeek:!!ed.only, whole:line});
+    if(ed.weight>0 && Math.abs(ed.weight-(parseFloat(t0.weight)||0))>0.05) _progCarryLoad(cr, slot, tmp, c, ed.weight, {markOwner:true, repsWas:repsWas, onlyThisWeek:!!ed.only});
   }
   var same=function(a){ return a.every(function(x){ return String(x)===String(a[0]); }); };
   made.forEach(function(m){
     m.list.splice(m.list.indexOf(m.t), 1);
-    var nr=m.t.reps, nw=parseFloat(m.t.weight)||0, place=function(){ if(m.top){ if(m.t.alone!==undefined) m.r.alone=m.t.alone; else delete m.r.alone; } };   // the row stands where its heaviest set does
-    if(String(nr)===String(m.run.reps) && Math.abs(nw-m.run.w)<0.01){ if(m.r.alone) place(); return; }
+    var nr=m.t.reps, nw=parseFloat(m.t.weight)||0, a=m.t.alone, note=m.top && J(a)!==m.a, was=m.r.reps;
+    if(String(nr)===String(m.run.reps) && Math.abs(nw-m.run.w)<0.01 && !note) return;
     var reps=m.g.reps.slice(), w=m.g.w.slice();
     m.run.at.forEach(function(i){ reps[i]=nr; w[i]=nw; });
     _markRec(m.r);
     m.r.reps=same(reps) ? reps[0] : reps;
     if(same(w)){ delete m.r.weights; m.r.weight=w[0]; }
     else { m.r.weights=w; if(m.run.at[0]===0) m.r.weight=w[0]; }   // the row's load is its first set's
-    place(); _progUnmark(m.r); n++;
+    if(note && !a) delete m.r.alone;
+    else if(note) m.r.alone=Object.assign({}, a, {reps:m.r.alone && J(m.r.alone.reps)!==J(was) ? m.r.alone.reps : m.r.reps});
+    else if(m.r.alone && J(m.r.alone.reps)===J(was)) m.r.alone.reps=m.r.reps;
+    _progUnmark(m.r); n++;
   });
+  if(n && ed.weight>0) W.forEach(function(w){ _progRanked(w, slot, name).forEach(function(r){ if(r.said && r.said.was) delete r.said; }); });   // the next number starts from this one (_progKept)
   return n;
 }
 // Write a session edit into the programme through the engine: this week and
@@ -16613,7 +16596,7 @@ function _runnerProgEdit(cr, op, p){
         n+=sw; name=p.ex.name; st=_progRow(cr.weeks[c], slot, name);
         if(!st) return n;
       }
-      var repsOld=JSON.parse(JSON.stringify(st.reps===undefined?null:st.reps)), repsWas=_progReps(cr, slot, name);
+      var repsWas=_progReps(cr, slot, name);
       if(t.sets && String(p.ex.sets)!==String(st.sets)) n+=_progSetScheme(cr, slot, name, c, 'sets', p.ex.sets, {markOwner:true, last:true});
       var load=p.ex.name===p.oldName && t.weight && p.ex.weight>0, only=!!load && _progApart(cr.weeks, slot, name, c)!==0;   // a week of its own (a light one, a try at a heavy one) keeps the load changed in it, as a deload does
       p.stays=only;   // the sets and repetitions changed with it go on: said apart
@@ -16626,7 +16609,7 @@ function _runnerProgEdit(cr, op, p){
       if(k>=0){ if(t.reps || !whole) n+=_progEditRun(cr, slot, name, c, k, {reps:t.reps?p.ex.reps:undefined, weight:(load && !whole)?p.ex.weight:0, only:only}, o); }
       else if(t.reps && JSON.stringify(p.ex.reps)!==JSON.stringify(st.reps)) n+=_progSetScheme(cr, slot, name, c, 'reps', p.ex.reps, o);
       if((k<0 || whole) && load && Math.abs(p.ex.weight-(parseFloat(st.weight)||0))>0.05)
-        n+=_progCarryLoad(cr, slot, name, c, p.ex.weight, {markOwner:true, repsOld:repsOld, repsWas:repsWas, onlyThisWeek:only});
+        n+=_progCarryLoad(cr, slot, name, c, p.ex.weight, {markOwner:true, repsWas:repsWas, onlyThisWeek:only});
     } else if(op==='add'){
       var ex=p.ex, N=_knownLoadLb(ex.name, cr, c);
       var a=_progAdd(cr, slot, {name:ex.name, sets:ex.sets, reps:ex.reps, rpe:ex.rpe||7, weight:N}, c, p.after, {firstIsMain:false});
@@ -22627,7 +22610,7 @@ function _executeCoachToolRaw(name,input){
         var _prevW=cr.weeks[wk-1];
         if(_prevW) LIFT_KEYS.forEach(function(k){ if(w[k]===undefined && Array.isArray(_prevW[k]) && _prevW[k].length) weekObj[k]=JSON.parse(JSON.stringify(_prevW[k])); });
         // Marks are the app's, not the model's: drop any it echoed back.
-        LIFT_KEYS.forEach(function(k){ (Array.isArray(weekObj[k])?weekObj[k]:[]).forEach(function(e){ if(e && typeof e==='object' && w[k]!==undefined){ delete e.rec; delete e.mainBy; delete e.alone; } }); });
+        LIFT_KEYS.forEach(function(k){ (Array.isArray(weekObj[k])?weekObj[k]:[]).forEach(function(e){ if(e && typeof e==='object' && w[k]!==undefined){ delete e.rec; delete e.mainBy; delete e.alone; delete e.said; } }); });
         // Model-written loads land on real plates: snap every prescribed
         // weight to 2.5 lb before it reaches storage.
         LIFT_KEYS.forEach(function(sk){
@@ -22789,12 +22772,13 @@ function _executeCoachToolRaw(name,input){
         cr.weeks[wk-1]=weekObj;
         written.push(wk);
       }
-      if(!_fresh && written.length) _progAnew(getCustomRoutine(), cr, written.map(function(k){ return k-1; }));
+      var _scU=_coachScope();
+      if(!_fresh && written.length){ _progAnew(getCustomRoutine(), cr, written.map(function(k){ return k-1; }), _scU); _progHad(getCustomRoutine(), cr); _progGone(getCustomRoutine(), cr); }
       // The undo point is taken only when something will be saved (a rejected call used to
       // overwrite Restore Previous with the current programme).
       // Nor does one go for weeks sent as they stand: the earlier reply's Undo was lost to a change of nothing.
       var _same=!_fresh && (written.length||planSupplied) && _progText(cr)===_progText(getCustomRoutine());
-      if((written.length||planSupplied) && !_same) _snapshotRoutineForUndo(_coachScope());
+      if((written.length||planSupplied) && !_same) _snapshotRoutineForUndo(_scU);
       if((written.length||planSupplied) && !_same && !setCustomRoutine(cr)) return {ok:false,error:'Could not save the programme: the phone\u2019s storage is full. Nothing was changed. Tell the user to export their data from Settings and free space; do not retry.'};
       // A programme built from nothing in the chat (after "Start a new programme") starts as the
       // intake's and the starter's do: week 1 on the next Monday, the weekly cards re-armed. It
@@ -22905,7 +22889,8 @@ function _executeCoachToolRaw(name,input){
         var o={onlyThisWeek:!!input.only_this_week, every:!!input.every_week, top:true}, n=0, built=false, ask=askE(exN);
         var tgE=(actE==='swap' ? String(input.rename_to||'').trim() : row ? row.name : exN).toLowerCase(), itsE=function(w){ return ((w && w[keyE])||[]).filter(function(r){ return r && String(r.name).toLowerCase()===tgE; }); };
         var forE=function(r){ return !!r.rec && r.rec.name!==r.name; }, onE=itsE(cr.weeks[cE]).some(forE);   // onE: he goes on with one the owner swapped in
-        var wasE=cr.weeks.map(function(w){ var l=itsE(w); return {rows:l.filter(function(r){ return r.rec && !forE(r); }).map(function(r){ return [r, _rowSays(r, true)]; }), lent:onE ? [] : l.filter(forE)}; });
+        var saysE=function(r){ var x=Object.assign({}, r); if(r.alone){ delete x.weight; delete x.weights; } return _rowSays(x, true); };   // a number of one week alone goes along with the line under it, and is the owner's still
+        var wasE=cr.weeks.map(function(w){ var l=itsE(w); return {rows:l.filter(function(r){ return r.rec && !forE(r); }).map(function(r){ return [r, saysE(r)]; }), lent:onE ? [] : l.filter(forE)}; });
         if(actE==='add'){
           if(row){ whyE=row.name+' is already on '+_dayLabel(slotE); return false; }
           // A lift the owner removed comes back as the coach wrote it, then takes the numbers this
@@ -22942,7 +22927,7 @@ function _executeCoachToolRaw(name,input){
           ['sets','reps','rpe'].forEach(function(k){ if(ask[k]) n+=_progSetScheme(cr, keyE, nmE, cE, k, ask[k], o); });
           stoodE=cr.weeks.map(function(w){ return itsE(w).indexOf(_progHeavy(w, keyE, nmE)); });   // of two rows the one he spoke of: with their weight gone the first was named
           if(actE!=='swap' && wLbE!=null){
-            var went=_progCarryLoad(cr, keyE, nmE, cE, wLbE, {onlyThisWeek:o.onlyThisWeek, repsOld:repsWas[cE], repsWas:repsWas, workScale:!o.onlyThisWeek, top:true, recFollow:true}); n+=went;
+            var went=_progCarryLoad(cr, keyE, nmE, cE, wLbE, {onlyThisWeek:o.onlyThisWeek, repsWas:repsWas, workScale:!o.onlyThisWeek, top:true, recFollow:true}); n+=went;
             if(!went) whyE=_lightKeeps(fw, 'only_this_week');
           }
         }
@@ -22971,7 +22956,7 @@ function _executeCoachToolRaw(name,input){
         // tag and superset stay the coach's as they were (_progHisNow).
         for(var j=cE;j<(o.onlyThisWeek?cE+1:cr.weeks.length);j++){
           // A later week the call leaves as it was keeps the owner's own there and what the coach had, unless what he asks for is what stands in it. A load goes through all of them, but for a number of the owner's for one week alone.
-          _progHisNow(cr.weeks[j], keyE, nmE, wasE[j].lent, j>cE ? wasE[j].rows.filter(function(q){ return q[1]===_rowSays(q[0], true) && (wLbE==null || built || (q[0].alone && !!q[0].rec && Math.abs(_rowTop(q[0])-_rowTop(q[0].rec))>0.05)) && !['sets','reps','rpe'].some(function(k){ return ask[k] && ask[k]===parseInt(q[0][k]); }); }).map(function(q){ return q[0]; }) : []);
+          _progHisNow(cr.weeks[j], keyE, nmE, wasE[j].lent, j>cE ? wasE[j].rows.filter(function(q){ return q[1]===saysE(q[0]) && (wLbE==null || built || (q[0].alone && !!q[0].rec && Math.abs(_rowTop(q[0])-_rowTop(q[0].rec))>0.05)) && !['sets','reps','rpe'].some(function(k){ return ask[k] && ask[k]===parseInt(q[0][k]); }); }).map(function(q){ return q[0]; }) : [], o.onlyThisWeek);
         }
         return n;
       }, oE);
@@ -23974,7 +23959,8 @@ function _backupWeightFor(name){
 // A programme as text, whatever the order of its keys; a mark that is not set says nothing.
 function _progText(cr){
   return JSON.stringify(cr, function(k, v){
-    if(v===false || v==='' || !v || typeof v!=='object' || Array.isArray(v)) return v===false || v==='' || (k==='alone' && !v) ? undefined : v;
+    if(v===false || v==='' || !v || typeof v!=='object' || Array.isArray(v)) return v===false || v==='' ? undefined : v;
+    if(k==='said' || k==='had' || k==='gone') return undefined;   // the app's own notes (_progSays)
     var y={}; Object.keys(v).sort().forEach(function(q){ y[q]=v[q]; }); return y;
   });
 }

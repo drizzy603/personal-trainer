@@ -94,7 +94,7 @@ serial('C: which lift: what the day has in the programme, what was done, what is
 for (const kg of [false, true]) serial('D: two hundred presses at random leave what a simple list of sets would' + (kg ? ', in kilos' : ''), () => using({ native: true, seed: seed(kg ? { kt_unit_w: 'kg' } : {}) }, async (app, p) => {
   const seedNo = Number(process.env.FP170_SEED) || (Date.now() % 1e6);
   const out = await p.evaluate(([key, seedNo, kg]) => {
-    let x = seedNo; const R = (n) => { x = (x * 1103515245 + 12345) & 0x7fffffff; return (x >> 8) % n; }, bad = [];
+    let x = seedNo; const R = (n) => { x = (x + 0x6D2B79F5) >>> 0; let t = Math.imul(x ^ (x >>> 15), x | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) % n; }, bad = [];
     const at = () => _pgLogOf(key), M = at().to.map((l) => ({ name: l.name, tie: 0, sets: l.sets.map((s) => [s[0], s[1], s[2]]) })); M[1].tie = M[2].tie = 1;
     const NEW = ['Dips', 'Face Pull', 'Leg Press', 'Hammer Curl', 'Goblet Squat', 'Arnold Press'];
     for (let n = 0; n < 200 && !bad.length; n++) {

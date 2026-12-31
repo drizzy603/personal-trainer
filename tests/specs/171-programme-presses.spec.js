@@ -263,10 +263,10 @@ const SO = (say, tops, light, w) => {
 serial('E: a hundred and fifty presses at random: no week before, no other day, no lift twice, one main lift', () => using({ seed: seed() }, async (app, p) => {
   const seedNo = Number(process.env.FP171_SEED) || (Date.now() % 1e6);
   const out = await p.evaluate(([seedNo, src]) => {
-    let x = seedNo, did = 0; const R = (n) => { x = (x * 1103515245 + 12345) & 0x7fffffff; return (x >> 8) % n; }, S = JSON.stringify, bare = (d) => S(d, (k, v) => k === 'alone' && v === 0 ? undefined : v), bad = [], N = ['Arnold Press', 'Dips', 'Hammer Curl', 'Pec Deck', 'Face Pull', 'Leg Press', 'Bench Press', 'Barbell Curl', 'Skull Crushers'];
+    let x = seedNo, did = 0; const R = (n) => { x = (x + 0x6D2B79F5) >>> 0; let t = Math.imul(x ^ (x >>> 15), x | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) % n; }, S = JSON.stringify, seen = (d) => S(d, (k, v) => k === 'alone' || k === 'said' ? undefined : v), bad = [], N = ['Arnold Press', 'Dips', 'Hammer Curl', 'Pec Deck', 'Face Pull', 'Leg Press', 'Bench Press', 'Barbell Curl', 'Skull Crushers'];
     window._ktConfirm = (o) => o.onConfirm(); window.render = () => {}; let said = 0, whole = 0; const so = eval('(' + src + ')');
     // a day as the coach wrote it, whatever empty marks are left behind
-    const coachs = (w, k) => S((w[k] || []).map((r) => { const o = {}; Object.keys(r).sort().forEach((q) => { if (r[q] !== false && r[q] !== undefined && !(q === 'alone' && r[q] === 0)) o[q] = r[q]; }); return o; })), first = JSON.parse(localStorage.getItem('kt_routine')).weeks;
+    const coachs = (w, k) => S((w[k] || []).map((r) => { const o = {}; Object.keys(r).sort().forEach((q) => { if (r[q] !== false && r[q] !== undefined) o[q] = r[q]; }); return o; })), first = JSON.parse(localStorage.getItem('kt_routine')).weeks;
     const top = (r) => r ? Math.max(...(r.weights || [r.weight]).slice(0, r.sets).map((y) => y || r.weight)) : null, row = (w, k, name) => (w[k] || []).find((q) => q.name === name);
     for (let n = 0; n < 150 && !bad.length; n++) {
       let slot = ['Push', 'Pull', 'Arms'][R(3)], w = 3 + R(10); const W = getCustomRoutine().weeks, off = []; W.forEach((z, i) => ['Push', 'Pull'].forEach((d) => { if (i > 1 && _progOut(z, d.toLowerCase()).length) off.push([d, i + 1]); }));
@@ -276,7 +276,7 @@ serial('E: a hundred and fifty presses at random: no week before, no other day, 
       const id = what + ':' + at + (/^(add|order|reset|build)$/.test(what) ? '' : '/' + (what === 'back' && out0.length ? out0[R(out0.length)].row.name : r)), v = what === 'add' ? N[R(N.length)] : what === 'place' ? String(R(6)) : what === 'build' ? S([N[0], N[1]]) : null;
       const told = what === 'save' && _pgLift(at + '/' + r, f), was = localStorage.getItem('kt_routine'), o = _pgDo(id, v, f), now = localStorage.getItem('kt_routine'); if (o.ok) did++; if (!o.ok && now !== was) bad.push([n, id, v, f, 'refused and written']);
       const A = JSON.parse(was).weeks, B = JSON.parse(now).weeks;
-      B.forEach((b, i) => { ['push', 'pull', 'arms', 'legs'].forEach((d) => { const l = (b[d] || []).map((q) => q.name); if ((i < w - 1 || d !== k || (f && f['for'] === 'only' && i > w - 1)) && S(b[d]) !== S(A[i][d]) && !(i < w - 1 && d === k && !(f && f['for'] === 'only') && bare(b[d]) === bare(A[i][d]))) bad.push([n, id, v, f, 'week ' + (i + 1) + ' ' + d + ' moved']); if (new Set(l).size !== l.length) bad.push([n, id, v, f, 'twice', i + 1, l]); if ((b[d] || []).filter((q) => q.isMain).length > 1) bad.push([n, id, v, f, 'two main lifts', i + 1]); }); });
+      B.forEach((b, i) => { ['push', 'pull', 'arms', 'legs'].forEach((d) => { const l = (b[d] || []).map((q) => q.name); if ((i < w - 1 || d !== k || (f && f['for'] === 'only' && i > w - 1)) && S(b[d]) !== S(A[i][d])) bad.push([n, id, v, f, 'week ' + (i + 1) + ' ' + d + ' moved']); if (new Set(l).size !== l.length) bad.push([n, id, v, f, 'twice', i + 1, l]); if ((b[d] || []).filter((q) => q.isMain).length > 1) bad.push([n, id, v, f, 'two main lifts', i + 1]); }); });
       // the sentence over Save, read as an owner reads it, beside what stands in the weeks afterwards
       if (told && o.ok && now !== was) {
         const nm = f.swap || r, at0 = row(B[w - 1], k, nm), tops = B.map((b) => top(row(b, k, nm))), m = /(?:^| on, with | alone, with | last one, with )(?:(\d+) sets? of ([\d]+) at )?([\d.]+) lb(?: \(rounded\))?( from week \d+ on| in week \d+(?: alone|, the last one)|)(?:, less in weeks? ([\d ,andto]+?))?(?:, up to ([\d.]+) lb by week (\d+))?(?:\.|$)/.exec(told.say || '');
@@ -285,7 +285,7 @@ serial('E: a hundred and fifty presses at random: no week before, no other day, 
           if (m) { said++; const peak = Math.max(...tops.map((y, i) => i === w - 1 || (i >= w && !_isDeloadWk(B[i])) ? y || 0 : 0));   // a lighter week is never where it is heading
             if (+m[3] !== top(at0) || (m[1] && (+m[1] !== +at0.sets || String(m[2]) !== String(at0.reps))) || (m[6] && (+m[6] !== peak || tops[m[7] - 1] !== peak))) bad.push([n, id, f, told.say, at0, tops]);
             const c = so(told.say, tops, B.map((b) => _isDeloadWk(b)), w); if (c && c.wrong) bad.push([n, id, f, told.say, c.wrong, tops]); }
-          if ((/ in week \d+ alone/.test(told.say || '') && !/from week/.test(told.say)) === B.some((b, i) => i > w - 1 && S(b[k]) !== S(A[i][k])) && w < B.length) bad.push([n, id, f, told.say, 'and the weeks after it say otherwise']);
+          if ((/ in week \d+ alone/.test(told.say || '') && !/from week/.test(told.say)) === B.some((b, i) => i > w - 1 && seen(b[k]) !== seen(A[i][k])) && w < B.length) bad.push([n, id, f, told.say, 'and the weeks after it say otherwise']);   // as they are seen: a deload with a number of its own keeps it, and only its line goes along
           const kept = B.some((b, i) => { const y = i > w - 1 && _isDeloadWk(b) && row(b, k, nm), z = y && row(A[i], k, nm); return z && f.sets && +y.sets !== +f.sets && S(y.sets) === S(z.sets); }); if (/lighter weeks? keeps? (?:their|its) own sets/i.test(told.say || '') && !kept) bad.push([n, id, f, told.say, 'no lighter week keeps its sets']);
         }
       }
@@ -300,7 +300,7 @@ serial('E: a hundred and fifty presses at random: no week before, no other day, 
 serial('G: what the sheet says of the weeks is so, whatever their weights do', () => using({ seed: seed() }, async (app, p) => {
   const seedNo = Number(process.env.FP171_SEED) || (Date.now() % 1e6);
   const out = await p.evaluate(([seedNo, src]) => {
-    const so = eval('(' + src + ')'), raw = localStorage.getItem('kt_routine'), bad = [], n = { said: 0, less: 0, up: 0, alone: 0, not: 0 }; let x = seedNo; const R = (k) => { x = (x * 1103515245 + 12345) & 0x7fffffff; return (x >> 8) % k; }; window.render = () => {};
+    const so = eval('(' + src + ')'), raw = localStorage.getItem('kt_routine'), bad = [], n = { said: 0, less: 0, up: 0, alone: 0, not: 0 }; let x = seedNo; const R = (k) => { x = (x + 0x6D2B79F5) >>> 0; let t = Math.imul(x ^ (x >>> 15), x | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) % k; }; window.render = () => {};
     const top = (r) => r ? Math.max(...(r.weights || [r.weight]).slice(0, r.sets).map((y) => y || r.weight)) : 0;
     for (let k = 0; k < 260 && bad.length < 3; k++) {
       const cr = JSON.parse(raw), climbs = R(3) === 0; let y = 60 + R(40) * 5;
@@ -322,7 +322,7 @@ serial('G: what the sheet says of the weeks is so, whatever their weights do', (
 serial('F: taken off and put back one at a time in any order, a day keeps its order', () => using({ seed: seed() }, async (app, p) => {
   const seedNo = Number(process.env.FP171_SEED) || (Date.now() % 1e6);
   const out = await p.evaluate((seedNo) => {
-    let x = seedNo; const R = (n) => { x = (x * 1103515245 + 12345) & 0x7fffffff; return (x >> 8) % n; }, S = JSON.stringify, bad = [], raw = localStorage.getItem('kt_routine'); window.render = () => {}; let back = 0;
+    let x = seedNo; const R = (n) => { x = (x + 0x6D2B79F5) >>> 0; let t = Math.imul(x ^ (x >>> 15), x | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) % n; }, S = JSON.stringify, bad = [], raw = localStorage.getItem('kt_routine'); window.render = () => {}; let back = 0;
     for (let n = 0; n < 60 && !bad.length; n++) {
       const cr = JSON.parse(raw), all = ['Bench Press', 'Overhead Press', 'Dips', 'Face Pull', 'Lateral Raise', 'Skull Crushers'].slice(0, 3 + R(4)), pair = R(3) ? -1 : R(all.length - 1), log = [];
       cr.weeks.forEach((w) => { w.push = all.map((name, i) => ({ name, sets: 3, reps: 10, weight: 50, rpe: 8, isMain: i === 0, ss: i === pair })); }); lsSet('kt_routine', cr);
@@ -344,7 +344,7 @@ serial('F: taken off and put back one at a time in any order, a day keeps its or
 serial('H: at random where one stands in two rows: no week but those it is for, never a third row, nor one with a weight beside one without, the coach\u2019s day comes back, Undo to the byte', () => using({ seed: TWO() }, async (app, p) => {
   const seedNo = Number(process.env.FP171_SEED) || (Date.now() % 1e6);
   const out = await p.evaluate((seedNo) => {
-    let x = seedNo, did = 0, only = 0, whole = 0, drawn = 0; const R = (n) => { x = (x * 1103515245 + 12345) & 0x7fffffff; return (x >> 8) % n; }, S = JSON.stringify, bare = (d) => S(d, (k, v) => k === 'alone' && v === 0 ? undefined : v), bad = [], N = ['Arnold Press', 'Lat Pulldown', 'Hammer Curl', 'Barbell Row', 'Face Pull', 'Dips'];
+    let x = seedNo, did = 0, only = 0, whole = 0, drawn = 0; const R = (n) => { x = (x + 0x6D2B79F5) >>> 0; let t = Math.imul(x ^ (x >>> 15), x | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) % n; }, S = JSON.stringify, bad = [], N = ['Arnold Press', 'Lat Pulldown', 'Hammer Curl', 'Barbell Row', 'Face Pull', 'Dips'];
     window._ktConfirm = (o) => o.onConfirm(); window.render = () => {}; { const cr = getCustomRoutine(), as = seedNo % 3; cr.weeks.forEach((w, i) => { const [c, h, l, f] = w.pull; w.pull = as === 0 ? [c, h, l, f] : as === 1 ? [c, l, h, f] : [h, c, l, f]; if (i > 4) w.pull[2].ss = true; }); setCustomRoutine(cr); }   // the heavy one first, the lighter one, or the two apart
     const first = JSON.parse(localStorage.getItem('kt_routine')).weeks, per = (v, i) => (Array.isArray(v) ? v[Math.min(i, v.length - 1)] : v);
     // a day as the runner reads it: every lift once, with its sets, the main one, and which stand in a superset (one that has become one row stands in none, as on the card). Which of the
@@ -360,7 +360,7 @@ serial('H: at random where one stands in two rows: no week but those it is for, 
       const told = what === 'save' && _pgLift(w + '/Pull/' + r, f), was = localStorage.getItem('kt_routine'), o = _pgDo(id, v, f), now = localStorage.getItem('kt_routine'), A = JSON.parse(was).weeks, B = JSON.parse(now).weeks; if (o.ok) did++; else if (now !== was) bad.push([n, id, v, f, 'refused and written']);
       if (f && f['for'] === 'only' && now !== was) only++;
       B.forEach((b, i) => {
-        if (S(b.push) !== S(A[i].push) || ((i < w - 1 || (f && f['for'] === 'only' && i > w - 1)) && S(b) !== S(A[i]) && !(i < w - 1 && !(f && f['for'] === 'only') && bare(b) === bare(A[i])))) bad.push([n, id, v, f, 'week ' + (i + 1) + ' moved']);
+        if (S(b.push) !== S(A[i].push) || ((i < w - 1 || (f && f['for'] === 'only' && i > w - 1)) && S(b) !== S(A[i]))) bad.push([n, id, v, f, 'week ' + (i + 1) + ' moved']);
         const by = {}; b.pull.forEach((q) => { (by[q.name] = by[q.name] || []).push(q); }); Object.keys(by).forEach((q) => { if (by[q].length > 2 || (by[q].length > 1 && by[q].some((y) => y.rec === null || ((y.rec && y.rec.name) || y.name) !== 'Barbell Row'))) bad.push([n, id, v, f, 'week ' + (i + 1) + ': rows of ' + q, by[q]]); if (by[q].some((y) => _rowTop(y) > 0) && by[q].some((y) => !_rowTop(y))) bad.push([n, id, v, f, 'week ' + (i + 1) + ': one with a weight and one without', by[q].map((y) => _rowTop(y))]); });
         if (new Set(b.pull.filter((q) => q.isMain).map((q) => q.name)).size > 1) bad.push([n, id, v, f, 'week ' + (i + 1) + ': two main lifts']);
       });

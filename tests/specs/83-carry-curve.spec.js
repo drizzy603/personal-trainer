@@ -25,7 +25,7 @@ run('carry the curve: load, scheme, flat rows, swap/add/remove, writers, undo', 
       r.a = curve('push', 'Bench Press'); r.aRec = row(C, 'push', 'Bench Press').rec;
       reset();
       // B. 5x5 @ 185: every 4x8 working week takes 5x5; the 4x8 deload follows by estimated 1RM
-      _commitRoutine(cr => { _progSetScheme(cr, 'push', 'Bench Press', C, 'sets', 5, {}); _progSetScheme(cr, 'push', 'Bench Press', C, 'reps', 5, {}); return _progCarryLoad(cr, 'push', 'Bench Press', C, 185, { repsOld: 8 }); });
+      _commitRoutine(cr => { const repsWas = _progReps(cr, 'push', 'Bench Press'); _progSetScheme(cr, 'push', 'Bench Press', C, 'sets', 5, {}); _progSetScheme(cr, 'push', 'Bench Press', C, 'reps', 5, {}); return _progCarryLoad(cr, 'push', 'Bench Press', C, 185, { repsWas }); });
       r.b = { w: curve('push', 'Bench Press'), s7: row(6, 'push', 'Bench Press').sets + 'x' + row(6, 'push', 'Bench Press').reps, dl: row(11, 'push', 'Bench Press').sets + 'x' + row(11, 'push', 'Bench Press').reps };
       reset();
       // C. this week only
