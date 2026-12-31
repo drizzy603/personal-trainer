@@ -1,6 +1,6 @@
 // The rule for a load of one week alone and for a load from a week on (index.html: _progLine, _progCarryLoad), told a second time: from its description in docs/notes/programme.md, not from the page's code.
 // One lift in one row, the weeks as plain objects. Spec 176 sends random programmes through both and wants the same loads in every week after every change; its hand-made cases go through it too, where it knows the steps.
-// A week: {dl: a deload (its number is always that week's alone), at: the line's load in lb, reps: the line's repetitions; own, was: a load of its own and the line's then; oreps: repetitions of its own; mine: that load is the owner's, not the Coach's; under: the Coach's own number for that week beneath it}. st: by week, the last load said from it on.
+// A week: {dl: a deload (its number is always that week's alone), at: the line's load in lb, reps: the line's repetitions; own, was: a load of its own and the line's then; oreps: repetitions of its own; mine: that load is the owner's, not the Coach's; under: the Coach's own number for that week beneath it; front: how many pounds a limit has let it go up further than the heavier weeks; lost: how many pounds the numbers of lighter weeks have taken off it}. st: by week, the last load said from it on.
 const LB = 2.2046226218, copy = (x) => JSON.parse(JSON.stringify(x));
 
 const rule = (kg) => {
@@ -29,10 +29,10 @@ const rule = (kg) => {
     if (x.oreps === undefined) return plain; if (ofLine) return { L: N, own: 0 }; if (!hard(is) && !hard(e1(is, x.oreps) / e1(1, x.reps))) return plain; return !(on > 0) && (v > x.at) === (N > x.at) && Math.abs(N - x.at) < Math.abs(v - x.at) ? plain : { L: v, own: N, by: [is, N] };
   };
 
-  // For one week alone: a note, unless it is the line's own number.
+  // For one week alone: a note, unless it is the line's own number. The number that week shows already is nothing new, be it said with other repetitions: it stays the number it was given as, over the line it was given over.
   const alone = (w, c, N, reps, theirs) => {
-    const x = w[c], v = N === undefined ? shown(x) : snap(N); if (!theirs) delete x.under; else if (has(x) && !x.mine) x.under = [x.own, 0, x.was]; x.mine = !!theirs; if (reps !== undefined) { if (reps === x.reps) delete x.oreps; else x.oreps = reps; }
-    ofItsOwn(x, v);
+    const x = w[c], v = N === undefined ? shown(x) : snap(N), stood = has(x) && same(v, shown(x)); if (!theirs) delete x.under; else if (has(x) && !x.mine) x.under = [x.own, 0, x.was]; x.mine = !!theirs; if (reps !== undefined) { if (reps === x.reps) delete x.oreps; else x.oreps = reps; }
+    if (!stood || (near(v, x.at) && x.oreps === undefined)) ofItsOwn(x, v);
   };
 
   // The week in which a lighter week c of the plan (Pc there) is over: the first after it that is back at the level before it, or, for the first week of all, at that of the next. And back at one go: a plan that climbs back
@@ -53,7 +53,7 @@ const rule = (kg) => {
   const asHeavy = (w, c) => { const x = w[c], is = shown(x); return has(x) && w.some((y, j) => j > c && !y.dl && y.at > 1.1 * x.at && y.at > x.at + 2 * P - 0.05 && Math.abs(is - y.at) < Math.abs(is - x.at) && atOnce(w, c, j, x.at)); };
   // A lift that is held, or a flat one that the owner has given a new load: held, or a plate more every second week. A deload keeps its share.
   const climb = (w, c, N, Pc, hold) => {
-    const u = Pc > 0 ? level(w, c, Pc) : -1, U = u < 0 ? 0 : w[u].at; let last = N, prev = Pc, k = 0; if (U && w.some((x, j) => j > c && x.dl)) said.more++;
+    const u = Pc > 0 ? level(w, c, Pc) : -1, U = u < 0 ? 0 : w[u].at; let last = N, prev = Pc, k = 0; w.forEach((x, j) => { if (j >= c) note(x); }); if (U && w.some((x, j) => j > c && x.dl)) said.more++;
     for (let j = c + 1; j < w.length; j++) { const x = w[j], L = x.at;
       if (x.dl) { x.at = snap(last * (prev > 0 && L > 0 ? L / (U && L > prev - 0.05 ? U : prev) : 0.6)); continue; }
       if (L > 0) prev = L; k++; last = hold ? N : snap(N + P * Math.floor(k / 2)); x.at = last; }
@@ -61,20 +61,36 @@ const rule = (kg) => {
   // Every other week goes along: by the same pounds within a quarter, else by the same share; where the repetitions change with the load, a week that keeps its own by what these make of it; a deload by the share of the working week before it.
   // No week loses its weight by it: where the pounds are more than it holds, it goes by the share. did: a tap in a light week done as a heavy one, from what to what; the others go by as much as that did, not by the share of the light week's line.
   // u: the week the level is back, where the limit holds. No week gets more than it had, or than the level, or than the new load with the plan's own climb from there on.
-  const along = (w, c, N, Pc, r0, r1, u, goes, did, by) => {
-    const [z0, z1] = did || [Pc, N], [y0, y1] = by || [z0, z1], d = y1 - y0, q = y1 / y0, band = q >= 0.75 && q <= 1.25, eq = e1(N, r1) / e1(Pc, r0), Ut = u < 0 ? 0 : w[u].at, top = (x) => { const b = Math.max(x.at, Ut); return Math.max(b, (z1 + b - Ut) * e1(1, r1) / e1(1, x.reps)); };
-    let po = Ut || y0, pn = Ut ? top(w[u]) : y1;
-    return w.map((x, j) => { if (j === c) { po = Ut || y0; pn = Ut ? top(w[u]) : y1; } if (!goes(x, j) || !(x.at > 0)) return null; const L = x.at; let v;
-      if (r0 !== r1 && x.reps !== r1 && (!Ut || !x.dl)) v = L * eq; else if (x.dl) v = Ut && L > po - 0.05 ? L * (top(w[u]) / Ut) : L * (pn / po); else v = band && L + d > 0 ? L + d : L * q;
-      v = snap(v); if (Ut && !x.dl && v > top(x)) v = snap(top(x)); if (!x.dl) { po = L; pn = v; } return { v, top: Ut ? top(x) : 0 }; });
+  // What it had: for fewer repetitions than then it is so much more load (T, by week: what a load of then is at the repetitions of now); and with what the numbers of lighter weeks have taken off it (lost), where they took some off the level's week too.
+  // front: a week that has gone up further than the heavier ones, which the limit held, gives that much back before any of these goes down (f pounds of it, for a week that has gone f pounds less far): they are moved as if it had stood that much lower, and stay where that would take them up.
+  // A deload that did not go up with the light week before it stays with the first of these. pair: what that one had and has now. Where the limit holds, or something is given back, a deload goes as hard as the week it goes by has become (under the limit no harder for more repetitions alone), and else by its share, or by the number itself where it keeps its own repetitions.
+  // reps0: the repetitions by week the loads belong to; where a number that had changed them is taken back it is only known of week c.
+  const along = (w, c, N, Pc, r0, r1, u, goes, did, by, way, reps0) => {
+    const [z0, z1] = did || [Pc, N], [y0, y1] = by || [z0, z1], U = u < 0 ? null : w[u], front = (x) => x.front || 0, lost = (x) => x.lost || 0;
+    const T = w.map((x, j) => (r0 === r1 ? 1 : e1(1, j === c ? r0 : reps0 ? reps0[j] : x.reps === r1 ? r0 : x.reps) / e1(1, x.reps)));
+    const stood = (x, j) => (x.at + (lost(U) ? lost(x) : 0)) * Math.max(1, T[j]), top = (x, j) => { const l = stood(U, u), b = Math.max(stood(x, j), l); return Math.max(b, (z1 + b - l) * e1(1, r1) / e1(1, x.reps)); };
+    const as = (x, f) => { const d = y1 - y0 + f, q = y1 / (y0 - f); return snap(r0 !== r1 && x.reps !== r1 ? x.at * (e1(N, r1) / e1(Pc - f, r0)) : q >= 0.75 && q <= 1.25 && x.at + d > 0 ? x.at + d : x.at * q); };
+    const F = way || front(w[c]) > Math.min(y0, Pc) - P ? 0 : front(w[c]), less = (x) => (F - front(x) >= P / 2 ? F - front(x) : 0), move1 = (x, f) => { const v = as(x, 0); return f && v < x.at - 0.05 ? Math.min(x.at, as(x, f)) : v; };
+    const hi = F ? w.findIndex((x, j) => j > c && !x.dl && x.at > 0 && less(x)) : -1, h = w[hi], pair = !F ? null : h ? (as(h, 0) < h.at - 0.05 ? [h.at, move1(h, less(h)), T[hi]] : null) : y1 < y0 - 0.05 ? [y0 - F, Math.min(y0 - F, y1), T[c]] : null;
+    const start = U ? [U.at, top(U, u), T[u]] : [y0, y1, T[c]]; let last = start, pf = front(w[c]);
+    const to = w.map((x, j) => { if (j === c) { last = start; pf = front(x); } if (!goes(x, j) || !(x.at > 0)) return null; const L = x.at; let v;
+      if (!x.dl) { v = move1(x, pair ? less(x) : 0); if (U && v > top(x, j)) v = snap(top(x, j)); last = [L, v, T[j]]; pf = front(x); return { v, top: U ? top(x, j) : 0 }; }
+      const g = U && L > last[0] - 0.05 ? start : pair && pf > 0 && !front(x) ? pair : last; return { v: snap(L * (U || pair ? (g[1] / g[0]) * (U ? Math.min(1, T[j] / g[2]) : T[j] / g[2]) : r0 !== r1 && x.reps !== r1 ? e1(N, r1) / e1(Pc, r0) : g[1] / g[0])), top: 0 }; });
+    // How far in front each is from here on: as much further as it has gone than the first of the heavier ones, by pounds or by its share, as these would go back; where all went alike, as before (by its share, where they went by shares).
+    const far = U ? [U.at, to[u].v, T[u]] : pair, m = far ? far[1] - far[0] * far[2] : 0, own = Pc - front(w[c]), plates = U ? own * T[c] >= 0.75 * (own * T[c] + m) : y1 / (y0 - (h ? less(h) : F)) >= 0.75, q = y1 / y0, inBand = q >= 0.75 && q <= 1.25;
+    const ahead = (x, j, L, v, plain) => (!far ? front(x) * (plain ? 1 : v / L) : U && !front(x) && !x.dl && L > U.at - 0.05 ? 0 : (front(x) - L) * T[j] + v - (x.dl ? L * T[j] * (far[1] / (far[0] * far[2]) - 1) : plates ? m : ((L - front(x)) * T[j] * m) / (far[0] * far[2])));
+    // What a lighter week's number has taken off each. A number said of a week as heavy as it is makes that its own load; a tap does not, nor the number that stands there.
+    const taken = (x, j, L, v) => (x.dl ? 0 : same(N, Pc) && r0 === r1 ? lost(x) : L > 1.1 * own && L > own + 2 * P - 0.05 ? (L + lost(x)) * T[j] - v : way ? lost(x) : 0);
+    return Object.assign(to, { notes: w.map((x, j) => (j === c ? [ahead(x, j, Pc, N, inBand), taken(x, j, Pc, N)] : to[j] ? [ahead(x, j, x.at, to[j].v, !x.dl && inBand && (r0 === r1 || x.reps === r1)), taken(x, j, x.at, to[j].v)] : [front(x), lost(x)])) });
   };
+  const note = (x, f) => ['front', 'lost'].forEach((k, i) => { if (f && f[i] >= P / 2) x[k] = Math.round(f[i] * 100) / 100; else delete x[k]; }), notes = (x) => [x.front || 0, x.lost || 0];
   const move = (w, c, N, Pc, r0, r1, o) => {
-    const [z0, z1] = o.did || [Pc, N], later = w.filter((y, j) => j > c && !y.dl), flat = z0 > 0 && !same(z1, z0) && later.length > 0 && later.every((y) => Math.abs(y.at - z0) <= 0.05), goes = o.goes || ((x, j) => j > c);
+    const [z0, z1] = o.did || [Pc, N], later = w.filter((y, j) => j > c && !y.dl), flat = z0 > 0 && !same(z1, z0) && later.length > 0 && later.every((y) => Math.abs(y.at - z0) <= 0.05 && (w[c].front || 0) - (y.front || 0) < P / 2), goes = o.goes || ((x, j) => j > c);
     const hold = o.hold || (o.climbs === 'hold' && !o.asked);   // climbs: what the owner has chosen for it, 'hold' or 'up' (a flat lift that their number has made climb), stays so under a new number, but where their sheet asks them again: it does where every week to come stands at one load
     if (!(Pc > 0) || hold || (flat && (o.owner || o.climbs))) { climb(w, c, z1, z0, hold); return hold ? 'hold' : 'up'; }
-    let to = along(w, c, N, Pc, r0, r1, -1, goes, o.did, o.by); const u = z1 > z0 ? level(w, c, Pc, o.tap) : -1;
-    if (u >= 0) { const b = along(w, c, N, Pc, r0, r1, u, goes, o.did, o.by); if (to.some((t, j) => t && j > c && !w[j].dl && t.v > 1.1 * b[j].top && t.v > b[j].top + 2.5 * P)) { to = b; said.limited++; } }   // the limit: only upwards, and only where the plain rule goes far over it
-    to.forEach((t, j) => { if (t) w[j].at = t.v; }); return '';
+    let to = along(w, c, N, Pc, r0, r1, -1, goes, o.did, o.by, o.way, o.reps0); const u = z1 > z0 ? level(w, c, Pc, o.tap) : -1;
+    if (u >= 0) { const b = along(w, c, N, Pc, r0, r1, u, goes, o.did, o.by, o.way, o.reps0); if (to.some((t, j) => t && j > c && !w[j].dl && t.v > 1.1 * b[j].top && t.v > b[j].top + 2.5 * P)) { to = b; said.limited++; } }   // the limit: only upwards, and only where the plain rule goes far over it
+    to.forEach((t, j) => { if (t) w[j].at = t.v; }); to.notes.forEach((f, j) => note(w[j], f)); return '';
   };
 
   // A week's own number (b) said to go on, with no repetitions beside it (rn): its own go with it, unless the number is the line's anyway.
@@ -90,26 +106,26 @@ const rule = (kg) => {
     // clearly of its own till now: with it end those of the same side right behind it. The Coach ends his own, and sees them through a number of the owner's, which stays. (his, by week, where the page is known: the number his version has for that week alone, the side it is on and the line it was said over, null where the week is his.)
     const side = sideOf(c); for (let j = c + 1; side && j < w.length; j++) { if (w[j].dl) continue; if (sideOf(j) !== side) break; if (!o.owner && theirs(j)) continue; if (w[j].oreps === undefined) bare(w[j]); else w[j].own = w[j].was = w[j].at; }
     if (o.owner && near(N, x.at)) { if (x.oreps !== undefined) x.own = x.was = x.at; else bare(x); return; }   // the line's own number over one for that week alone: no other week moves by it
-    // The last number counts: it takes the place of the one said from this week on, as long as that stands as it was left; of the one from the next working week on that it is nearer to than to this week's own; of the same number from any later week; but a number that took the lift down is not taken back by one that takes it up, nor the other way round. And the number of a later week stays where the plan had been on another level there than this week (further off than two and a half plates a week, and than its usual step a week and a plate), and he had brought it nearer to this one's: a lighter block is not back by the next number.
-    // st[c]: was, over: the loads before it, and the numbers it took the place of, as they come back when the load of then is typed again; base: the loads without any of these, where a new number starts from.
+    // The last number counts: it takes the place of the one said from this week on, as long as that stands as it was left; of the one from the next working week on that it is nearer to than to this week's own; of the same number from any later week; but a number that took the lift down is not taken back by one that takes it up, nor the other way round. And the number of a later week stays where the plan had been on another level there than this week (further off than two and a half plates a week, and than its usual step a week and a plate; where heavy and light weeks take turns that is the step between two of a kind), and he had brought it nearer to this one's: a lighter block is not back by the next number.
+    // st[c]: was, over: the loads before it, and the numbers it took the place of, as they come back when the load of then is typed again; base: the loads without any of these, where a new number starts from, of: the repetitions they are of.
     const mid = (l) => { const t = l.slice().sort((p, q) => p - q), n = t.length; return n ? (t[Math.floor((n - 1) / 2)] + t[Math.floor(n / 2)]) / 2 : 0; }, brought = (k, base) => {
-      const plan = w.map((y, j) => [j, j < k ? y.at : base[j - k], y.dl]).filter(([, v, dl]) => v > 0 && !dl), by = [1, 2].map((d) => mid(plan.slice(d).map(([j, v], i) => Math.abs(v - plan[i][1]) / (j - plan[i][0])))), n = k - c, off = Math.abs(base[0] - w[c].at);
+      const plan = w.map((y, j) => [j, j < k ? y.at : base[j - k], y.dl]).filter(([, v, dl]) => v > 0 && !dl), next = [1, 2].map((d) => mid(plan.slice(d).map(([j, v], i) => Math.abs(v - plan[i][1]) / (j - plan[i][0])))), kinds = [2, 3, 4].map((d) => plan.flatMap(([j, v]) => plan.filter(([i]) => j - i === d).map(([, u]) => Math.abs(v - u) / d))).filter((t) => t.length).map(mid), alike = Math.min(...kinds), by = kinds.length && alike < Math.min(...next) / 2 ? [alike] : next, n = k - c, off = Math.abs(base[0] - w[c].at);
       return off > Math.max(2.5 * P * n, Math.min(...by) * n + P) + 0.05 && off > Math.abs(w[k].at - w[c].at) + 0.05; };
-    const again = () => near(N, w[c].at) && old === x.reps, stands = (k) => (st[k] && st[k].to === key(w.slice(k)) && (k === c ? old : rWas[k]) === st[k].now ? st[k] : null), put = (k, l) => { said.more++; l.forEach((v, i) => { w[k + i].at = v; }); delete st[k]; };
-    const asked = !!o.owner && x.at > 0 && w.some((y, j) => j > c && !y.dl) && w.every((y, j) => j <= c || y.dl || same(y.at, x.at)), wasL = w.slice(c).map((y) => y.at), wasR = old, over = []; let climbs = '', keep = again();   // keep: there is nothing new, and its note stays as it is
-    for (let m = keep ? null : stands(c), gone = []; m && m.was; m = (m.over.find(([k]) => k === c) || [])[1]) { gone = m.over.concat(gone.filter(([k]) => k !== c)); if (near(N, m.was[0]) && x.reps === m.reps) { keep = true; said.back++; put(c, m.was); old = m.reps; gone.reverse().forEach(([k, q]) => { st[k] = q.old || q; }); break; } }
+    const again = () => near(N, w[c].at) && old === x.reps, stands = (k) => (st[k] && st[k].to === key(w.slice(k)) && (k === c ? old : rWas[k]) === st[k].now ? st[k] : null), put = (k, l, f) => { said.more++; l.forEach((v, i) => { w[k + i].at = v; note(w[k + i], f[i]); }); delete st[k]; };
+    const asked = !!o.owner && x.at > 0 && w.some((y, j) => j > c && !y.dl) && w.every((y, j) => j <= c || y.dl || same(y.at, x.at)), known = () => w.slice(c).map(notes), wasL = w.slice(c).map((y) => y.at), wasF = known(), wasR = old, over = []; let climbs = '', keep = again();   // keep: there is nothing new, and its note stays as it is
+    for (let m = keep ? null : stands(c), gone = []; m && m.was; m = (m.over.find(([k]) => k === c) || [])[1]) { gone = m.over.concat(gone.filter(([k]) => k !== c)); if (near(N, m.was[0]) && x.reps === m.reps) { keep = true; said.back++; put(c, m.was, m.wasF); old = m.reps; gone.reverse().forEach(([k, q]) => { st[k] = q.old || q; }); break; } }
     for (let k = c; !keep && k < w.length && !again();) { const s = stands(k);
       if (!s || (k > c && (s.reps !== s.now || (w[k].at - s.base[0]) * (N - w[c].at) < 0 || brought(k, s.base) || !(near(N, w[k].at) || (k === next && Math.abs(N - w[k].at) < Math.abs(N - w[c].at)))))) { k++; continue; }
-      over.push([k, s]); climbs = climbs || s.climbs; put(k, s.base); if (k === c) old = s.reps; k = c; }
+      over.push([k, s]); climbs = climbs || s.climbs; put(k, s.base, s.baseF); if (k === c) old = s.of; k = c; }
     const by = keep || over.length ? undefined : say.by;   // where a number before it is taken back, the lines tell how far it goes: that week's own number is that one's still
     if (!keep && st[c]) over.push([c, { old: st[c] }]);   // one that is not known now (another number has moved those loads since) comes back with a mistake put right
-    const base = w.slice(c).map((y) => y.at), Pc = x.at;
+    const base = w.slice(c).map((y) => y.at), baseF = known(), ofBase = old, Pc = x.at;
     x.at = N; if (x.oreps !== undefined && N > 0) { x.own = say.own; x.was = N; } else { bare(x); delete x.oreps; }
-    if (!(N > 0)) w.forEach((y, j) => { if (j > c) { y.at = 0; bare(y); delete y.oreps; } }); else climbs = move(w, c, N, Pc, old, x.reps, Object.assign({ climbs, asked, by }, o));
+    if (!(N > 0)) w.forEach((y, j) => { if (j > c) { y.at = 0; bare(y); delete y.oreps; } if (j >= c) note(y); }); else climbs = move(w, c, N, Pc, old, x.reps, Object.assign({ climbs, asked, by, reps0: old === rWas[c] ? rWas : null }, o));
     if (!o.owner) w.forEach((y, j) => { if (j > c && has(y) && y.oreps === undefined && theirs(j) && !(o.his && o.his[j] && o.his[j][0]) && same(shown(y), y.at)) bare(y); });   // his line has come to the very number the owner had typed for that week, in which he has none of his own: it is on it now
     if (!o.owner) w.forEach((y, j) => { const h = o.his ? o.his[j] : y.under, v = j > c && has(y) && theirs(j) && h && h[0] && Object.assign({}, y, { own: h[0], was: h[2] }); if (v && same(shown(v), shown(y))) { y.own = v.own; y.was = v.was; delete y.mine; delete y.under; } });   // and where he has one, it is his number that stands there when both show the same
     if (keep) return;
-    if (key(w.slice(c)) !== JSON.stringify(wasL) || x.reps !== wasR) st[c] = { reps: wasR, now: x.reps, was: wasL, base, over, climbs, to: key(w.slice(c)) }; else delete st[c];
+    if (key(w.slice(c)) !== JSON.stringify(wasL) || x.reps !== wasR) st[c] = { reps: wasR, now: x.reps, was: wasL, wasF, base, baseF, of: ofBase, over, climbs, to: key(w.slice(c)) }; else delete st[c];
   };
 
   // The +5, the 10% off, carry forward: they start in the first week from c on that is neither a deload nor clearly a lighter one of its own, from what stands there (the heavier of its own number and the line's), and are not taken back by a later number.
@@ -140,9 +156,9 @@ const told = (lift, steps) => {
       if (who === 'coach' && N === undefined && rn === undefined && !(own && c !== 'alone')) { no = true; continue; }
       const goes = N === undefined && own && (who === 'coach' || (off(x) && rn === undefined)) && c !== 'alone';   // that week's own number, said to go on: with its repetitions. On the sheet that is so where nothing else is typed: other repetitions typed there are what goes on
       if (c === 'alone') alone(w, a - 1, N, rn, who !== 'coach'); else from(w, st, a - 1, goes ? b : N, { owner: who !== 'coach', hold: o.climb === 'hold', reps: goes ? goesOn(x, b, rn) : rn });
-    } else if (who === 'raw') Object.keys(a).forEach((n) => { if (w[n - 1].own !== undefined) no = true; w[n - 1].at = a[n]; });
-    else if (who === 'dl' || who === 'work') Object.assign(w[a - 1], { dl: who === 'dl', at: b });
-    else if (who === 'climb') w.forEach((x, j) => { x.at = Array.isArray(a) ? a[j] : a + b * j; if (c) x.reps = c[j]; });
+    } else if (who === 'raw') Object.keys(a).forEach((n) => { if (w[n - 1].own !== undefined) no = true; w[n - 1].at = a[n]; delete w[n - 1].front; delete w[n - 1].lost; });
+    else if (who === 'dl' || who === 'work') Object.assign(w[a - 1], { dl: who === 'dl', at: b, front: 0, lost: 0 });
+    else if (who === 'climb') w.forEach((x, j) => { x.at = Array.isArray(a) ? a[j] : a + b * j; delete x.front; delete x.lost; if (c) x.reps = c[j]; });
     else if (who === 'all') first = 0; else if (who !== 'now') return null;
   }
   return no ? null : w.slice(first).map((x) => String(shown(x))).join(' ');
@@ -171,6 +187,15 @@ const programme = (seed) => {
     steps.push([coach ? 'coach' : 'owner', k, S(load), r() < 0.36 ? 'alone' : 'on'].concat(Object.keys(d).length ? [d] : []));
   }
   return { seed, kg, shape, cur, W, steps };
+};
+
+// A plan with an easy week every second, third or fourth, or with a far heavier block behind it: a number said in one of the lighter weeks (or 10% off, up to three times), now and then with other repetitions, and later the plan's own number again from that week or another of its kind on (c2).
+const eased = (seed) => {
+  const r = rnd(seed), of = (a) => a[Math.floor(r() * a.length)], kg = r() < 0.25, S = rule(kg).snap, every = of([2, 2, 3, 4, 0]), share = of([0.7, 0.75, 0.8]), base = of([95, 135, 172.5, 225]), step = of([0, 2.5, 5]), reps = of([5, 5, 8, 10]), k = 6 + Math.floor(r() * 4);
+  const W = Array.from({ length: 12 }, (_, j) => ({ dl: j === 11, at: S((base + step * j) * (every ? (j % every === every - 1 ? share : 1) : j >= k ? of([1.4]) : 1) * (j === 11 ? 0.62 : 1)), reps }));
+  const light = W.map((x, j) => j).filter((j) => j < 11 && (every ? j % every === every - 1 : j < k)), c1 = of(light), c2 = of(light.filter((j) => j >= c1)), who = of(['owner', 'coach']), key = who === 'coach' ? 'reps' : 'count', say = (n) => (who === 'coach' ? n : String(n)), other = of([3, 5, 8, 10].filter((n) => n !== reps)), turn = r() < 0.2;
+  const weigh = turn ? (1 + reps / 30) / (1 + other / 30) : 1, steps = r() < 0.2 ? Array(of([1, 2, 3])).fill(['off', c1 + 1]) : [[who, c1 + 1, S(W[c1].at * weigh * (0.5 + r() * 1.1)), 'on'].concat(turn ? [{ [key]: say(other) }] : [])];
+  return { seed, kg, shape: every ? 'easy' + every : 'block', cur: c1 + 1, W, c2, steps: steps.concat([[who, c2 + 1, W[c2].at, 'on'].concat(turn && steps[0][0] !== 'off' ? [{ [key]: say(reps) }] : [])]) };
 };
 
 // In the page: each programme, then its changes one after the other, and what the weeks have after each. without: only those that are not of one week alone (for a page that has no word for these).
@@ -227,4 +252,4 @@ const compare = (z, out, beside) => {
 const course = (z, out, e) => { const f = (P, L) => P.map((v, j) => v + (Math.abs(L[j] - v) > 0.05 ? '(' + L[j] + ')' : '')).join(' ');
   return `seed ${z.seed} ${z.shape}${z.kg ? ' kg' : ''} now ${z.cur}: change ${e.i}, ${e.why}\n  plan ${z.W.map((x) => x.at + (x.dl ? 'D' : '') + 'x' + x.reps).join(' ')}\n` + z.steps.slice(0, e.i).map((s, i) => '  ' + JSON.stringify(s) + ' -> ' + f(out[i].P, out[i].L)).join('\n') + '\n  the rule ' + f(e.P, e.L); };
 
-module.exports = { rule, told, programme, inPage, compare, course };
+module.exports = { rule, told, programme, eased, inPage, compare, course };

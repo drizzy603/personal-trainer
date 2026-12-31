@@ -287,7 +287,7 @@ serial('C: at random, a new load moves every row of an exercise by the same shar
       });
       const wk = 1 + R(10), c = wk - 1; currentWeek = wk; lsSet('kt_week', wk); setCustomRoutine(cr); const A = copy(getCustomRoutine()), at = _isDeloadWk(A.weeks[c]) ? c + 1 : c, T = top(A.weeks[at]), how = any(['plus', 'ten', 'coach', 'day', 'carry']), N = up(T * (how === 'ten' ? .9 : 1.03 + rnd() * .1)); lsSet('kt_weights', { [L]: T });
       if (how === 'plus') _writeLoadLocal(L, N, 1); else if (how === 'ten') _writeLoadLocal(L, N, -1); else if (how === 'coach') executeCoachTool('set_exercise_weight', { name: L, weight: N }); else if (how === 'day') executeCoachTool('edit_programme_exercise', { day: 'Push', exercise: L, action: 'change', weight: N }); else carryForward('Push', L, N, c);
-      const B = copy(getCustomRoutine()), said = [], bare = (r) => { const x = copy(r); delete x.rec; return JSON.stringify(x); }, load = (r) => { const x = copy(r); ['rec', 'weight', 'weights', 'alone', 'said'].forEach((f) => delete x[f]); return JSON.stringify(x); }; n[how] = (n[how] || 0) + 1;
+      const B = copy(getCustomRoutine()), said = [], bare = (r) => { const x = copy(r); delete x.rec; return JSON.stringify(x); }, load = (r) => { const x = copy(r); ['rec', 'weight', 'weights', 'alone', 'said', 'ahead'].forEach((f) => delete x[f]); return JSON.stringify(x); }; n[how] = (n[how] || 0) + 1;
       if (JSON.stringify(B).indexOf('\\u0001') >= 0) said.push('a name of its own is left'); if (JSON.stringify(A.weeks) === JSON.stringify(B.weeks) && how !== 'plus') said.push('nothing done');
       B.weeks.forEach((w, j) => {
         const a = A.weeks[j].push, b = w.push, mine = [], say = (t) => said.push('week ' + (j + 1) + ' ' + t);
