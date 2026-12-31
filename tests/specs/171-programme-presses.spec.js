@@ -268,7 +268,7 @@ serial('E: a hundred and fifty presses at random: no week before, no other day, 
     // a day as the coach wrote it, whatever empty marks are left behind
     const coachs = (w, k) => S((w[k] || []).map((r) => { const o = {}; Object.keys(r).sort().forEach((q) => { if (r[q] !== false && r[q] !== undefined) o[q] = r[q]; }); return o; })), first = JSON.parse(localStorage.getItem('kt_routine')).weeks;
     const top = (r) => r ? Math.max(...(r.weights || [r.weight]).slice(0, r.sets).map((y) => y || r.weight)) : null, row = (w, k, name) => (w[k] || []).find((q) => q.name === name);
-    for (let n = 0; n < 150 && !bad.length; n++) {
+    for (let n = 0; (n < 150 || (n < 600 && (did < 61 || said < 6 || whole < 4))) && !bad.length; n++) {
       let slot = ['Push', 'Pull', 'Arms'][R(3)], w = 3 + R(10); const W = getCustomRoutine().weeks, off = []; W.forEach((z, i) => ['Push', 'Pull'].forEach((d) => { if (i > 1 && _progOut(z, d.toLowerCase()).length) off.push([d, i + 1]); }));
       const what = ['save', 'save', 'save', 'add', 'off', 'main', 'place', 'back', 'order', 'coach', 'reset', 'build'][R(12)]; if (/^(reset|back)$/.test(what) && off.length) [slot, w] = off[R(off.length)];   // on a day that has something to give back
       const k = slot.toLowerCase(), rows = W[w - 1][k] || [], r = rows.length ? rows[R(rows.length)].name : 'x', at = w + '/' + slot;
@@ -351,7 +351,9 @@ serial('H: at random where one stands in two rows: no week but those it is for, 
     // two rows comes first is held by hand above: after five or six presses on it and its partner the lighter one can still come back in front
     const coachs = (w) => { const o = {}, l = w.pull || []; l.forEach((r) => { for (let i = 0; i < r.sets; i++) (o[r.name] = o[r.name] || []).push([per(r.reps, i), (r.weights && r.weights[i]) || r.weight, r.rpe]); }); const twice = (n) => l.filter((r) => r.name === n).length > 1 || (o[n] && n === 'Barbell Row'); if (o['Barbell Row']) o['Barbell Row'].sort(); return S([Object.keys(o).sort().map((n) => [n, o[n]]), l.filter((r) => r.isMain).map((r) => r.name), l.filter((r, i) => r.ss && !twice(r.name) && l[i + 1]).map((r) => r.name), l.some((r) => 'rec' in r || r.mainBy)]); };
     const top = (w, name) => Math.max(0, ...(w.pull || []).filter((r) => r.name === name).map((r) => _rowTop(r)));
-    for (let n = 0; n < 150 && !bad.length; n++) {
+    // a week as it is written, but for the record of where a lift stood (week.gone) that no later week has any more nor can have again: an exercise of the owner's own that a Reset has taken with it
+    const kept = (w, W, i) => { const y = JSON.parse(S(w)); Object.keys(y.gone || {}).forEach((q) => { const [d, nm] = q.split('|'); if (!W.slice(i + 1).some((z) => (z[d] || []).concat(((z.recOut || {})[d] || []).map((e) => e.row)).some((r) => r && (r.name === nm || (r.rec && r.rec.name === nm))))) delete y.gone[q]; }); if (!Object.keys(y.gone || {}).length) delete y.gone; return S(y); };
+    for (let n = 0; (n < 150 || (n < 600 && (did < 51 || only < 4 || whole < 3 || drawn < 6))) && !bad.length; n++) {   // on till enough of each kind has come: from one seed in two hundred it had not by then
       const W = getCustomRoutine().weeks, off = []; W.forEach((z, i) => { if (i > 1 && _progOut(z, 'pull').length) off.push(i + 1); });
       const what = ['save', 'save', 'save', 'save', 'add', 'off', 'main', 'place', 'back', 'order', 'coach', 'reset'][R(12)]; let w = 3 + R(10); if (/^(reset|back)$/.test(what) && off.length) w = off[R(off.length)];
       const rows = W[w - 1].pull, r = R(2) && rows.some((q) => q.name === 'Barbell Row') ? 'Barbell Row' : rows.length ? rows[R(rows.length)].name : 'x', out0 = _progOut(W[w - 1], 'pull');
@@ -360,7 +362,7 @@ serial('H: at random where one stands in two rows: no week but those it is for, 
       const told = what === 'save' && _pgLift(w + '/Pull/' + r, f), was = localStorage.getItem('kt_routine'), o = _pgDo(id, v, f), now = localStorage.getItem('kt_routine'), A = JSON.parse(was).weeks, B = JSON.parse(now).weeks; if (o.ok) did++; else if (now !== was) bad.push([n, id, v, f, 'refused and written']);
       if (f && f['for'] === 'only' && now !== was) only++;
       B.forEach((b, i) => {
-        if (S(b.push) !== S(A[i].push) || ((i < w - 1 || (f && f['for'] === 'only' && i > w - 1)) && S(b) !== S(A[i]))) bad.push([n, id, v, f, 'week ' + (i + 1) + ' moved']);
+        if (S(b.push) !== S(A[i].push) || ((i < w - 1 || (f && f['for'] === 'only' && i > w - 1)) && kept(b, B, i) !== kept(A[i], B, i))) bad.push([n, id, v, f, 'week ' + (i + 1) + ' moved']);
         const by = {}; b.pull.forEach((q) => { (by[q.name] = by[q.name] || []).push(q); }); Object.keys(by).forEach((q) => { if (by[q].length > 2 || (by[q].length > 1 && by[q].some((y) => y.rec === null || ((y.rec && y.rec.name) || y.name) !== 'Barbell Row'))) bad.push([n, id, v, f, 'week ' + (i + 1) + ': rows of ' + q, by[q]]); if (by[q].some((y) => _rowTop(y) > 0) && by[q].some((y) => !_rowTop(y))) bad.push([n, id, v, f, 'week ' + (i + 1) + ': one with a weight and one without', by[q].map((y) => _rowTop(y))]); });
         if (new Set(b.pull.filter((q) => q.isMain).map((q) => q.name)).size > 1) bad.push([n, id, v, f, 'week ' + (i + 1) + ': two main lifts']);
       });

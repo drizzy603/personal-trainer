@@ -7,12 +7,14 @@
 //   never a record.
 const { boot, assert, run } = require('../lib/harness');
 
+// START names the day's own lift: with another day's sets under way it asks. So this runs on the week's Wednesday, whose day is Push, and what START asks on the Thursday after it (Pull).
+const midweek = (days) => { const t = new Date(); t.setHours(12, 0, 0, 0); t.setDate(t.getDate() - ((t.getDay() + 6) % 7) + days); return { time: t }; };
 run('a workout under way is resumed, never wiped', async () => {
-  const app = await boot({ native: true });
+  const app = await boot({ native: true, clock: midweek(2) });
   try {
     const out = await app.page.evaluate(async () => {
       const wait = ms => new Promise(res => setTimeout(res, ms));
-      const r = {};
+      const r = { today: getTodayActivity().dayName };
       switchTab('log'); switchLogSub('workout'); await wait(20);
       openDeckRunner('Push');
       const A = runnerSession.exercises[0].name;
@@ -52,12 +54,41 @@ run('a workout under way is resumed, never wiped', async () => {
       closeDeckRunner();
       return r;
     });
+    assert(out.today === 'Push', 'the day is Push: ' + out.today);
     assert(out.before === 3 && out.afterWidget === 3 && out.afterStart === 3, 'the widget link and START resume the workout: ' + JSON.stringify(out));
     assert(out.afterSameDay[0] === 3 && out.afterSameDay[1], 'the same day resumes: ' + JSON.stringify(out.afterSameDay));
     assert(out.asks && out.kept[0] === 3 && out.kept[1] === 'Push', 'another day asks first; Cancel keeps the sets: ' + JSON.stringify([out.asks, out.kept]));
     assert(out.restored && out.afterCold[0] === 3 && out.afterCold[1] && !out.afterCold[2], 'after a cold launch START resumes the restored draft: ' + JSON.stringify(out.afterCold));
     assert(!out.inProgressAfterClose, 'a closed workout is not in progress');
     assert(out.switched[0] === 'Pull' && out.switched[1] === 0, 'confirming another day starts it fresh: ' + JSON.stringify(out.switched));
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join('|'));
+  } finally { await app.close(); }
+});
+
+run('START on another lift day asks before it leaves the workout under way, and Cancel keeps it', async () => {
+  const app = await boot({ native: true, clock: midweek(3) });
+  try {
+    const out = await app.page.evaluate(async () => {
+      const wait = ms => new Promise(res => setTimeout(res, ms));
+      const r = { today: getTodayActivity().dayName };
+      openDeckRunner('Push');
+      const A = runnerSession.exercises[0].name;
+      runnerSetWeight(185); runnerSetReps(5); runnerCompleteSet(); runnerCompleteSet(); runnerCompleteSet(); _flushRunnerDraft();
+      runnerOpen = false; runnerSession = null; runnerRepsLog = {}; runnerCompleted = {};
+      r.restored = _restoreRunnerDraft();
+      startTodaySession(); await wait(20);
+      const sheet = document.querySelector('.kt-close-sheet');
+      r.asks = !!sheet && /Push is under way/.test(sheet.textContent) && /Discard and start Pull/.test(sheet.textContent);
+      if (sheet) sheet.querySelector('button').click(); await wait(20);
+      r.kept = [(runnerRepsLog[A] || []).length, runnerSession && runnerSession.type, runnerOpen, runnerResumePending];
+      startTodaySession(true); await wait(20);   // the widget's Start names no day: whatever is under way
+      r.any = [(runnerRepsLog[A] || []).length, runnerSession && runnerSession.type, runnerOpen];
+      return r;
+    });
+    assert(out.today === 'Pull' && out.restored, 'the day is Pull, the draft is back: ' + JSON.stringify(out));
+    assert(out.asks, 'START asks');
+    assert(JSON.stringify(out.kept) === '[3,"Push",false,true]', 'Cancel keeps the sets, still waiting: ' + JSON.stringify(out.kept));
+    assert(JSON.stringify(out.any) === '[3,"Push",true]', 'a Start that names no day resumes it: ' + JSON.stringify(out.any));
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join('|'));
   } finally { await app.close(); }
 });

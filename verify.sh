@@ -202,6 +202,14 @@ missing = sorted(n for n in called if n not in defined and n not in ok)
 if missing:
     sys.exit('FAIL: inline handlers reference undefined functions: %s' % ', '.join(missing))
 print('✓ all inline handlers resolve (%d checked)' % len(called))
+
+# Of two functions of one name at the left edge the later wins without a word, and whatever called the earlier one goes
+# wrong somewhere else (31 Dec 2026: 74 cases of spec 176, none of them near the new function).
+names = re.findall(r'^(?:async )?function\s+([A-Za-z_$][\w$]*)\s*\(', js, re.M)
+twice = sorted({n for n in names if names.count(n) > 1})
+if twice:
+    sys.exit('FAIL: declared twice, and only the later one counts: %s' % ', '.join(twice))
+print('✓ no function declared twice (%d at the left edge)' % len(names))
 EOF
 
 # iOS 27 kills an app built against its SDK at launch unless the scene manifest names its scene delegate, and the

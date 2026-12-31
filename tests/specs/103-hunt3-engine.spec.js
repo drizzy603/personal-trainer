@@ -143,7 +143,8 @@ seq('H09: "week N only" holds for a Routines swap and for the coach\'s swap, add
       _commitRoutine(cr => _progCarryLoad(cr, 'push', 'Bench Press', c, 185, { markOwner: true }));
       executeCoachTool('edit_programme_exercise', { day: 'Push', exercise: 'Bench Press', action: 'change', sets: 5, only_this_week: true });
       const cr = getCustomRoutine(), b6 = cr.weeks[c].push.find(e => e.name === 'Bench Press'), b7 = cr.weeks[c + 1].push.find(e => e.name === 'Bench Press');
-      r.change = { rec6: b6.rec !== undefined, rec7: !!(b7.rec && b7.rec.weight === 162.5), sets: [b6.sets, b7.sets] };
+      // week 6 is the coach's by now: not the owner's edit, for the screen and the coach's next rewrite (what may be left there is where the plan stood, for Reset)
+      r.change = { mine6: _progMine(b6) || !!_rtHis(cr.weeks[c], 'push', b6), rec7: !!(b7.rec && b7.rec.weight === 162.5), sets: [b6.sets, b7.sets] };
       return r;
     });
     const only6 = '000001000000', but6 = '111110111111';
@@ -154,7 +155,7 @@ seq('H09: "week N only" holds for a Routines swap and for the coach\'s swap, add
     assert(out.swap.ok && /that week only/.test(out.swap.msg) && out.swap.arnold === only6 && out.swap.ohp === but6, 'the coach\'s swap, that week only: ' + JSON.stringify(out.swap));
     assert(out.add.ok && /that week only/.test(out.add.msg) && out.add.fly === only6 && out.add.w === 40, 'the coach\'s add, that week only: ' + JSON.stringify(out.add));
     assert(out.rem.ok && /that week only/.test(out.rem.msg) && out.rem.lr === but6, 'the coach\'s remove, that week only: ' + JSON.stringify(out.rem));
-    assert(!out.change.rec6 && out.change.rec7 && out.change.sets[0] === 5 && out.change.sets[1] === 4, 'a change for week 6 alone keeps week 7\'s owner mark: ' + JSON.stringify(out.change));
+    assert(!out.change.mine6 && out.change.rec7 && out.change.sets[0] === 5 && out.change.sets[1] === 4, 'a change for week 6 alone keeps week 7\'s owner mark: ' + JSON.stringify(out.change));
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join('|'));
   } finally { await app.close(); }
 });
